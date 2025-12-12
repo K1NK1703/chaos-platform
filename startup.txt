@@ -20,6 +20,10 @@ docker ps
 
 docker build -t chaos-api:1.0.0 -f docker/Dockerfile .
 
+minikube image load chaos-api:1.0.0
+kubectl rollout restart deployment chaos-api
+kubectl logs -f deployment/chaos-api
+
 docker images | findstr chaos-api
 
 kubectl get all

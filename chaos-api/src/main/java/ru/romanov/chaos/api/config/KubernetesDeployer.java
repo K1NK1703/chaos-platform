@@ -1,5 +1,6 @@
 package ru.romanov.chaos.api.config;
 
+import io.kubernetes.client.custom.IntOrString;
 import io.kubernetes.client.custom.Quantity;
 import io.kubernetes.client.openapi.ApiException;
 import io.kubernetes.client.openapi.apis.AppsV1Api;
@@ -31,13 +32,25 @@ public class KubernetesDeployer {
 
         String namespace = "chaos-" + UUID.randomUUID().toString().substring(0, 8);
 
+        log.info("=== НАЧАЛО ДЕПЛОЯ ===");
+        log.info("Создаю namespace: {}", namespace);
+
+        log.info("Количество сервисов в compose: {}", model.getServices().size());
+        if (model.getServices().isEmpty()) {
+            log.warn("Список сервисов ПУСТ! Возвращаю только namespace");
+            return namespace;
+        }
+
         coreV1.createNamespace(
                 new V1Namespace()
                         .metadata(new V1ObjectMeta().name(namespace))
         ).execute();
+        log.info("Namespace создан: {}", namespace);
 
         for (var entry : model.getServices().entrySet()) {
             String name = entry.getKey();
+            log.info("Обрабатываю сервис: {}", name);
+
             ComposeServiceModel service = entry.getValue();
 
             int replicas = Optional.ofNullable(service.getDeploy())
@@ -82,10 +95,47 @@ public class KubernetesDeployer {
                     .metadata(new V1ObjectMeta().name(name))
                     .spec(spec);
 
+            log.info("Создаю deployment для сервиса: {}", name);
+            try {
                 appsV1.createNamespacedDeployment(namespace, deployment).execute();
+                log.info("Deployment СОЗДАН для сервиса: {}", name);
+            } catch (Exception e) {
+                log.error("ОШИБКА создания deployment для {}: {}", name, e.getMessage(), e);
+                throw e;
+            }
+
+            int port = Optional.ofNullable(service.getPorts())
+                    .orElse(List.of())
+                    .stream()
+                    .findFirst()
+                    .map(p -> p.split(":")[0])
+                    .map(Integer::parseInt)
+                    .orElse(80); // default
+
+            createService(namespace, name, port);
         }
 
+        log.info("=== ДЕПЛОЙ ЗАВЕРШЁН ===");
         return namespace;
+    }
+
+    private void createService(String namespace, String name, int port) throws ApiException {
+        V1Service service = new V1Service()
+                .metadata(new V1ObjectMeta().name(name))
+                .spec(new V1ServiceSpec()
+                        .selector(Map.of("app", name))
+                        .ports(List.of(
+                                new V1ServicePort()
+                                        .port(port)
+                                        .targetPort(new IntOrString(port))
+                                        .protocol("TCP")
+                        ))
+                );
+
+        log.info("Создаю service {} в namespace {}", name, namespace);
+
+        coreV1.createNamespacedService(namespace, service).execute();
+        log.info("Service {} создан", name);
     }
 
     private V1ResourceRequirements buildResources(Deploy deploy) {
@@ -108,8 +158,14 @@ public class KubernetesDeployer {
         if (in == null || in.isEmpty()) return null;
         return in.entrySet()
                 .stream()
+                .filter(entry -> entry.getValue() != null)
+                .map(entry -> {
+                    String k8sResourceName = entry.getKey().equals("cpus") ? "cpu" : entry.getKey();
+                    return Map.entry(k8sResourceName, new Quantity(entry.getValue()));
+                })
                 .collect(Collectors.toMap(
                         Map.Entry::getKey,
-                        e -> new Quantity(e.getValue())));
+                        Map.Entry::getValue
+                ));
     }
 }
