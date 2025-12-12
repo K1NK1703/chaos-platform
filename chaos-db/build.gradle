@@ -1,0 +1,6 @@
+dependencies {
+    implementation libs.liquibase.core
+    runtimeOnly libs.postgresql
+}
+
+bootJar { enabled = false }

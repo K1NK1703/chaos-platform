@@ -1,0 +1,91 @@
+networks:
+  chaos-dev:
+    name: chaos-dev
+    driver: bridge
+
+services:
+  postgres:
+    image: postgres:17.5
+    ports:
+      - ${POSTGRES_PORT_MAPPING}
+    environment:
+      POSTGRES_DB:       ${POSTGRES_DB}
+      POSTGRES_USER:     ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}" ]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - chaos-dev
+
+  registry:
+    image: registry:2.8.3
+    ports:
+      - ${REGISTRY_PORT_MAPPING}
+    environment:
+      REGISTRY_HTTP_ADDR: ${REGISTRY_HTTP_ADDR}
+    volumes:
+      - registry-data:/var/lib/registry
+    networks:
+      - chaos-dev
+
+  portus:
+    image: opensuse/portus:2.4.0
+    entrypoint: [ "/bin/sh", "-c", "chmod +x /init && exec /init" ]
+    ports:
+      - ${PORTUS_PORT_MAPPING}
+    environment:
+      PORTUS_MACHINE_FQDN: ${PORTUS_MACHINE_FQDN}
+
+      PORTUS_PASSWORD: ${PORTUS_PASSWORD}
+
+      PORTUS_DB_ADAPTER: ${PORTUS_DB_ADAPTER}
+      PORTUS_DB_HOST: ${PORTUS_DB_HOST}
+      PORTUS_DB_NAME: ${PORTUS_DB_NAME}
+      PORTUS_DB_USERNAME: ${PORTUS_DB_USERNAME}
+      PORTUS_DB_PASSWORD: ${PORTUS_DB_PASSWORD}
+
+      PORTUS_SECRET_KEY_BASE: ${PORTUS_SECRET_KEY_BASE}
+      PORTUS_KEY_PATH: ${PORTUS_KEY_PATH}
+
+      PORTUS_REGISTRY_HOST: ${PORTUS_REGISTRY_HOST}
+      PORTUS_REGISTRY_PORT: ${PORTUS_REGISTRY_PORT}
+      PORTUS_REGISTRY_USE_SSL: ${PORTUS_REGISTRY_USE_SSL}
+
+      RAILS_SERVE_STATIC_FILES: ${RAILS_SERVE_STATIC_FILES}
+      PORTUS_CHECK_SSL_USAGE_ENABLED: ${PORTUS_CHECK_SSL_USAGE_ENABLED}
+    volumes:
+      - ./certs/portus-key.pem:/certs/portus-key.pem:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      registry:
+        condition: service_started
+    networks:
+      - chaos-dev
+
+  chaos-api:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: chaos-api:1.0.0
+    ports:
+      - ${CHAOS_API_PORT_MAPPING}
+    environment:
+      DB_USER: ${DB_USER}
+      DB_PASS: ${DB_PASS}
+      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL}
+      SPRING_LIQUIBASE_CHANGE_LOG: ${SPRING_LIQUIBASE_CHANGE_LOG}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - chaos-dev
+
+volumes:
+  registry-data:
+    name: chaos-registry-data

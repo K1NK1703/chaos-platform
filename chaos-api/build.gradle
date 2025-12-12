@@ -1,0 +1,32 @@
+dependencies {
+    implementation libs.spring.boot.starter.web
+    implementation libs.spring.boot.starter.data.jpa
+    implementation libs.spring.boot.starter.actuator
+    implementation libs.spring.boot.starter.validation
+
+    implementation project(':chaos-db')
+    runtimeOnly libs.postgresql
+
+    implementation libs.docker.java.core
+    implementation libs.docker.java.transport.httpclient5
+
+    implementation libs.k8s.client.java
+
+    implementation libs.snakeyaml
+    implementation libs.jackson.dataformat.yaml
+
+    implementation libs.mapstruct
+    annotationProcessor libs.mapstruct.processor
+
+    implementation libs.springdoc.openapi
+
+    implementation libs.minio
+}
+
+jar { enabled = false }
+
+bootJar {
+    enabled = true
+    archiveFileName = 'chaos-api.jar'
+    mainClass = 'ru.romanov.chaos.api.ChaosApiApplication'
+}

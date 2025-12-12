@@ -1,0 +1,3 @@
+rootProject.name = 'chaos-platform'
+
+include 'chaos-api', 'chaos-db'

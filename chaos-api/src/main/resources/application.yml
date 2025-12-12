@@ -1,0 +1,27 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/chaos
+    username: ${DB_USER:chaos}
+    password: ${DB_PASS:chaos}
+    driver-class-name: org.postgresql.Driver
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: public
+
+  liquibase:
+    change-log: ${SPRING_LIQUIBASE_CHANGE_LOG}
+    default-schema: public
+    contexts: ${LIQUIBASE_CONTEXT:dev}
+
+logging:
+  level:
+    ru.romanov.chaos.api: DEBUG
+    liquibase: INFO

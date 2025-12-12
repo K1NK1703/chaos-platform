@@ -1,0 +1,7 @@
+databaseChangeLog:
+  - include:
+      file: changelog/v_1_0_0-create-deployment-schema.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changelog/v_1_0_1-add-status-index.sql
+      relativeToChangelogFile: true
