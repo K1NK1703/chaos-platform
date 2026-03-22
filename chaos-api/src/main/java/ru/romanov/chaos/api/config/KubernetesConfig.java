@@ -14,7 +14,7 @@ public class KubernetesConfig {
 
     @Bean
     public ApiClient apiClient() throws Exception {
-        ApiClient client = Config.fromCluster();
+        ApiClient client = Config.defaultClient();
         setDefaultApiClient(client);
         return client;
     }

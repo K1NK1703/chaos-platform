@@ -15,19 +15,12 @@ import java.util.Map;
 public class ComposeServiceModel {
 
     private String image;
-
     private String containerName;
-
     private List<String> ports;
-
     private List<String> environment;
-
     private Map<String, String> labels;
-
     private Deploy deploy;
-
     private List<String> dependsOn;
-
     private String restart;
 
 }

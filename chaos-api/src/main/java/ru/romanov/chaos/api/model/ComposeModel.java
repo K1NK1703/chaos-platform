@@ -14,7 +14,6 @@ import java.util.Map;
 public class ComposeModel {
 
     private String version;
-
     private Map<String, ComposeServiceModel> services;
 
 }

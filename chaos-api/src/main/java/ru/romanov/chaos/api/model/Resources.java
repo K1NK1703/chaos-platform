@@ -14,7 +14,6 @@ import java.util.Map;
 public class Resources {
 
     private Map<String, String> limits;
-
     private Map<String, String> reservations;
 
 }

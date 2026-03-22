@@ -14,6 +14,7 @@ import ru.romanov.chaos.api.model.ComposeServiceModel;
 import ru.romanov.chaos.api.model.Deploy;
 import ru.romanov.chaos.api.model.Resources;
 
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -27,17 +28,18 @@ public class KubernetesDeployer {
 
     private final CoreV1Api coreV1;
     private final AppsV1Api appsV1;
+    private final RegistryProperties registry;
 
     public String deploy(ComposeModel model) throws ApiException {
 
         String namespace = "chaos-" + UUID.randomUUID().toString().substring(0, 8);
 
-        log.info("=== НАЧАЛО ДЕПЛОЯ ===");
-        log.info("Создаю namespace: {}", namespace);
+        log.info("DEPLOY STARTED");
+        log.info("Creating namespace: {}", namespace);
 
-        log.info("Количество сервисов в compose: {}", model.getServices().size());
+        log.info("Services in compose: {}", model.getServices().size());
         if (model.getServices().isEmpty()) {
-            log.warn("Список сервисов ПУСТ! Возвращаю только namespace");
+            log.warn("Services list is EMPTY, returning namespace only");
             return namespace;
         }
 
@@ -45,11 +47,13 @@ public class KubernetesDeployer {
                 new V1Namespace()
                         .metadata(new V1ObjectMeta().name(namespace))
         ).execute();
-        log.info("Namespace создан: {}", namespace);
+        log.info("Namespace created: {}", namespace);
+
+        createRegistrySecret(namespace);
 
         for (var entry : model.getServices().entrySet()) {
             String name = entry.getKey();
-            log.info("Обрабатываю сервис: {}", name);
+            log.info("Processing service: {}", name);
 
             ComposeServiceModel service = entry.getValue();
 
@@ -77,7 +81,8 @@ public class KubernetesDeployer {
                     .resources(resources);
 
             V1PodSpec podSpec = new V1PodSpec()
-                    .containers(List.of(container));
+                    .containers(List.of(container))
+                    .imagePullSecrets(List.of(new V1LocalObjectReference().name(registry.getSecretName())));
 
             V1ObjectMeta podMeta = new V1ObjectMeta()
                     .labels(Map.of("app", name));
@@ -95,12 +100,12 @@ public class KubernetesDeployer {
                     .metadata(new V1ObjectMeta().name(name))
                     .spec(spec);
 
-            log.info("Создаю deployment для сервиса: {}", name);
+            log.info("Creating deployment for service: {}", name);
             try {
                 appsV1.createNamespacedDeployment(namespace, deployment).execute();
-                log.info("Deployment СОЗДАН для сервиса: {}", name);
+                log.info("Deployment created for service: {}", name);
             } catch (Exception e) {
-                log.error("ОШИБКА создания deployment для {}: {}", name, e.getMessage(), e);
+                log.error("Failed to create deployment for service {}: {}", name, e.getMessage(), e);
                 throw e;
             }
 
@@ -115,8 +120,14 @@ public class KubernetesDeployer {
             createService(namespace, name, port);
         }
 
-        log.info("=== ДЕПЛОЙ ЗАВЕРШЁН ===");
+        log.info("=== DEPLOY FINISHED ===");
         return namespace;
+    }
+
+    public void deleteNamespace(String namespace) throws ApiException {
+        log.info("Deleting namespace: {}", namespace);
+        coreV1.deleteNamespace(namespace).execute();
+        log.info("Namespace deleted: {}", namespace);
     }
 
     private void createService(String namespace, String name, int port) throws ApiException {
@@ -132,10 +143,10 @@ public class KubernetesDeployer {
                         ))
                 );
 
-        log.info("Создаю service {} в namespace {}", name, namespace);
+        log.info("Creating service {} in namespace {}", name, namespace);
 
         coreV1.createNamespacedService(namespace, service).execute();
-        log.info("Service {} создан", name);
+        log.info("Service {} created", name);
     }
 
     private V1ResourceRequirements buildResources(Deploy deploy) {
@@ -167,5 +178,23 @@ public class KubernetesDeployer {
                         Map.Entry::getKey,
                         Map.Entry::getValue
                 ));
+    }
+
+    private void createRegistrySecret(String namespace) throws ApiException {
+        String auth = Base64.getEncoder().encodeToString(
+                (registry.getUsername() + ":" + registry.getPassword()).getBytes()
+        );
+        String dockerConfigJson = String.format(
+                "{\"auths\":{\"%s\":{\"username\":\"%s\",\"password\":\"%s\",\"auth\":\"%s\"}}}",
+                registry.getUrl(), registry.getUsername(), registry.getPassword(), auth
+        );
+        V1Secret secret = new V1Secret()
+                .metadata(new V1ObjectMeta().name(registry.getSecretName()).namespace(namespace))
+                .type("kubernetes.io/dockerconfigjson")
+                .putStringDataItem(".dockerconfigjson", dockerConfigJson);
+
+        log.info("Creating registry secret in namespace: {}", namespace);
+        coreV1.createNamespacedSecret(namespace, secret).execute();
+        log.info("Registry secret created in namespace: {}", namespace);
     }
 }

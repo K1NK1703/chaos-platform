@@ -12,7 +12,6 @@ import lombok.*;
 public class Deploy {
 
     private Integer replicas;
-
     private Resources resources;
 
 }

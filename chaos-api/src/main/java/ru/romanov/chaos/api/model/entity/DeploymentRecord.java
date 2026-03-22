@@ -1,10 +1,11 @@
 package ru.romanov.chaos.api.model.entity;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.*;
+import ru.romanov.chaos.api.model.enums.DeploymentStatus;
+
+import java.time.LocalDateTime;
+import java.util.UUID;
 
 @Entity
 @Table(name = "deployment")
@@ -16,11 +17,24 @@ import lombok.*;
 public class DeploymentRecord {
 
     @Id
-    private String deploymentId;
+    @GeneratedValue(strategy = GenerationType.UUID)
+    @Column(name = "deployment_id", updatable = false, nullable = false)
+    private UUID id;
 
-    private String status;
+    @Column(name = "namespace_name", nullable = false, unique = true)
+    private String namespaceName;
 
-    @Column(columnDefinition = "text")
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false)
+    private DeploymentStatus status;
+
+    @Column(name = "compose_body", columnDefinition = "TEXT")
     private String composeBody;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt;
 
 }

@@ -21,6 +21,13 @@ spring:
     default-schema: public
     contexts: ${LIQUIBASE_CONTEXT:dev}
 
+chaos:
+  registry:
+    url: ${REGISTRY_URL:registry.local:5000}
+    username: ${REGISTRY_USERNAME}
+    password: ${REGISTRY_PASSWORD}
+    secret-name: ${REGISTRY_SECRET_NAME:registry-credentials}
+
 logging:
   level:
     ru.romanov.chaos.api: DEBUG
