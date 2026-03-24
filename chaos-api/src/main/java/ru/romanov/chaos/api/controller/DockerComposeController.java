@@ -13,13 +13,13 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/v1/chaos")
+@RequestMapping("/api/v1/chaos/deployments")
 @RequiredArgsConstructor
 public class DockerComposeController {
 
     private final DeploymentService deploymentService;
 
-    @PostMapping(value = "/deployments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<DeploymentResponse> deploy(
             @RequestParam("file") MultipartFile file
     ) {
@@ -27,17 +27,17 @@ public class DockerComposeController {
         return ResponseEntity.accepted().body(responseBody);
     }
 
-    @GetMapping("/deployments")
+    @GetMapping
     public ResponseEntity<List<DeploymentListResponse>> getAllDeployments() {
         return ResponseEntity.ok(deploymentService.getAllDeployments());
     }
 
-    @GetMapping("/deployments/{id}")
+    @GetMapping("/{id}")
     public ResponseEntity<DeploymentListResponse> getDeployment(@PathVariable UUID id) {
         return ResponseEntity.ok(deploymentService.getDeploymentById(id));
     }
 
-    @DeleteMapping("/deployments/{id}")
+    @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteDeployment(@PathVariable UUID id) {
         deploymentService.deleteDeployment(id);
         return ResponseEntity.noContent().build();

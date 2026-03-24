@@ -27,7 +27,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler({ChaosDeploymentException.class, ChaosNamespaceDeletionException.class})
     public ResponseEntity<ErrorResponse> handleServerError(ChaosException ex) {
-        log.error("Internal chaos error: {}", ex.getMessage());
+        log.error("Internal chaos error: {}", ex.getMessage(), ex.getCause());
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(new ErrorResponse("INTERNAL_ERROR", ErrorMessages.UNEXPECTED_ERROR, ClockUtil.now()));
     }
