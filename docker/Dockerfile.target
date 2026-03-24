@@ -1,0 +1,32 @@
+FROM eclipse-temurin:21-jdk-alpine AS build
+
+WORKDIR /app
+
+RUN apk add --no-cache bash dos2unix
+
+COPY gradle ./gradle
+COPY gradlew settings.gradle build.gradle ./
+COPY chaos-db/build.gradle ./chaos-db/
+COPY chaos-api/build.gradle ./chaos-api/
+COPY chaos-target-app/build.gradle ./chaos-target-app/
+
+RUN dos2unix ./gradlew && chmod +x ./gradlew
+RUN sh gradlew --no-daemon dependencies
+
+COPY . .
+RUN dos2unix ./gradlew && sh gradlew :chaos-target-app:bootJar --no-daemon
+
+FROM eclipse-temurin:21-jre-alpine
+
+WORKDIR /app
+
+RUN addgroup -g 1000 chaos && \
+    adduser -D -u 1000 -G chaos chaos
+
+COPY --from=build --chown=chaos:chaos /app/chaos-target-app/build/libs/chaos-target-app.jar app.jar
+
+USER chaos:chaos
+
+EXPOSE 8081
+
+ENTRYPOINT ["java", "-jar", "app.jar"]

@@ -1,0 +1,18 @@
+services:
+  chaos-target-app:
+    image: registry.local:5000/chaos-target-app:1.0
+    ports:
+      - "8081:8081"
+    environment:
+      DB_URL: jdbc:postgresql://chaos-target-db:5432/chaos_target
+      DB_USERNAME: chaos
+      DB_PASSWORD: chaos
+
+  chaos-target-db:
+    image: postgres:17.5
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: chaos_target
+      POSTGRES_USER: chaos
+      POSTGRES_PASSWORD: chaos

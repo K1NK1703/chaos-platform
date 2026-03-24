@@ -2,18 +2,19 @@ FROM eclipse-temurin:21-jdk-alpine AS build
 
 WORKDIR /app
 
-RUN apk add --no-cache bash
+RUN apk add --no-cache bash dos2unix
 
 COPY gradle ./gradle
 COPY gradlew settings.gradle build.gradle ./
 COPY chaos-db/build.gradle ./chaos-db/
 COPY chaos-api/build.gradle ./chaos-api/
+COPY chaos-target-app/build.gradle ./chaos-target-app/
 
-RUN chmod +x ./gradlew
-RUN ./gradlew --no-daemon dependencies
+RUN dos2unix ./gradlew && chmod +x ./gradlew
+RUN sh gradlew --no-daemon dependencies
 
 COPY . .
-RUN ./gradlew :chaos-api:bootJar --no-daemon
+RUN dos2unix ./gradlew && sh gradlew :chaos-api:bootJar --no-daemon
 
 FROM eclipse-temurin:21-jre-alpine
 

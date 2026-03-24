@@ -1,0 +1,5 @@
+databaseChangeLog:
+  - include:
+      file: changelog/v1.0.0__create_item_table.sql
+      relativeToChangelogFile: true
+      
