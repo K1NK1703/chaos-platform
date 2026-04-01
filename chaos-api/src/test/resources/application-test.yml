@@ -1,0 +1,21 @@
+spring:
+  datasource:
+    url: jdbc:tc:postgresql:17:///chaos
+    driver-class-name: org.testcontainers.jdbc.ContainerDatabaseDriver
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+  liquibase:
+    change-log: classpath:db/changelog-master.yml
+    default-schema: public
+
+chaos:
+  registry:
+    url: registry.local:5000
+    username: test
+    password: test
+    secret-name: registry-credentials
+    

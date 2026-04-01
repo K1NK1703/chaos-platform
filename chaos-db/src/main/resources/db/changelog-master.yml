@@ -8,3 +8,9 @@ databaseChangeLog:
   - include:
       file: changelog/v_1_0_2-recreate-deployment-with-uuid.sql
       relativeToChangelogFile: true
+  - include:
+      file: changelog/v_1_1_0-create-experiment-table.sql
+      relativeToChangelogFile: true
+  - include:
+      file: changelog/v_1_2_0-create-experiment-metrics-table.sql
+      relativeToChangelogFile: true
