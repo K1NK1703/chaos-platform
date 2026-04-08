@@ -1,44 +1,40 @@
 package ru.romanov.chaos.api.controller;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
-import ru.romanov.chaos.api.dto.response.DeploymentListResponse;
-import ru.romanov.chaos.api.dto.response.DeploymentResponse;
 import ru.romanov.chaos.api.service.DeploymentService;
+import ru.romanov.chaos.spec.api.DeploymentsApi;
+import ru.romanov.chaos.spec.model.DeploymentListResponse;
+import ru.romanov.chaos.spec.model.DeploymentResponse;
 
 import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/v1/chaos/deployments")
 @RequiredArgsConstructor
-public class DockerComposeController {
+public class DockerComposeController implements DeploymentsApi {
 
     private final DeploymentService deploymentService;
 
-    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<DeploymentResponse> deploy(
-            @RequestParam("file") MultipartFile file
-    ) {
-        DeploymentResponse responseBody = deploymentService.deployFromCompose(file);
-        return ResponseEntity.accepted().body(responseBody);
+    @Override
+    public ResponseEntity<DeploymentResponse> deployCompose(MultipartFile file) {
+        return ResponseEntity.accepted().body(deploymentService.deployFromCompose(file));
     }
 
-    @GetMapping
+    @Override
     public ResponseEntity<List<DeploymentListResponse>> getAllDeployments() {
         return ResponseEntity.ok(deploymentService.getAllDeployments());
     }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<DeploymentListResponse> getDeployment(@PathVariable UUID id) {
+    @Override
+    public ResponseEntity<DeploymentListResponse> getDeploymentById(UUID id) {
         return ResponseEntity.ok(deploymentService.getDeploymentById(id));
     }
 
-    @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteDeployment(@PathVariable UUID id) {
+    @Override
+    public ResponseEntity<Void> deleteDeployment(UUID id) {
         deploymentService.deleteDeployment(id);
         return ResponseEntity.noContent().build();
     }

@@ -18,8 +18,19 @@
 ```
 chaos-platform/
 ├── chaos-api/          — управляющий сервис (REST API, K8s-деплой)
-├── chaos-db/           — Liquibase-миграции базы данных
+├── chaos-api-spec/     — OpenAPI спецификации и генерация интерфейсов/DTO
+├── chaos-core/         — ядро хаос-экспериментов (PodKill, ResourceStress, NetworkDelay)
+├── chaos-db/           — Liquibase-миграции, JPA-сущности и репозитории
 └── chaos-target-app/   — приложение-жертва для хаос-экспериментов
+```
+
+### Зависимости между модулями
+
+```
+chaos-api  →  chaos-api-spec  (сгенерированные интерфейсы контроллеров и DTO)
+chaos-api  →  chaos-core      (запуск экспериментов)
+chaos-api  →  chaos-db        (сущности, репозитории)
+chaos-core →  chaos-db        (сущности, репозитории)
 ```
 
 ---
@@ -30,27 +41,48 @@ chaos-platform/
 
 ```bash
 # Linux / macOS
-./gradlew build
+./gradlew build -x test
 
 # Windows
-gradlew.bat build
+gradlew.bat build -x test
 ```
 
 Собирает все модули последовательно с учётом зависимостей между ними.
 
-### Сборка без тестов
+### Сборка с тестами
 
 ```bash
-./gradlew build -x test
+# Требуется запущенный Docker (для Testcontainers)
+./gradlew build
 ```
 
 ### Сборка конкретного модуля
 
 ```bash
-./gradlew :chaos-api:build
-./gradlew :chaos-db:build
-./gradlew :chaos-target-app:build
+./gradlew :chaos-api:build -x test
+./gradlew :chaos-api-spec:build
+./gradlew :chaos-core:build -x test
+./gradlew :chaos-db:build -x test
+./gradlew :chaos-target-app:build -x test
 ```
+
+---
+
+## Генерация кода из OpenAPI
+
+Модуль `chaos-api-spec` автоматически генерирует Java-интерфейсы и DTO из OpenAPI спецификаций при компиляции:
+
+```bash
+./gradlew :chaos-api-spec:compileJava
+```
+
+Спецификации находятся в `chaos-api-spec/src/main/resources/openapi/`:
+- `deployments-api.yaml` — API деплойментов
+- `experiments-api.yaml` — API экспериментов
+
+Сгенерированный код: `chaos-api-spec/build/generated/src/main/java/`
+- `ru.romanov.chaos.spec.api` — интерфейсы `DeploymentsApi`, `ExperimentsApi`
+- `ru.romanov.chaos.spec.model` — DTO-модели (`ExperimentRequest`, `ExperimentResponse` и т.д.)
 
 ---
 
@@ -62,7 +94,9 @@ gradlew.bat build
 |------------------|----------------------------------------------------|
 | chaos-api        | `chaos-api/build/libs/chaos-api.jar`               |
 | chaos-target-app | `chaos-target-app/build/libs/chaos-target-app.jar` |
-| chaos-db         | не исполняемый, используется как зависимость       |
+| chaos-api-spec   | библиотека, используется как зависимость           |
+| chaos-core       | библиотека, используется как зависимость           |
+| chaos-db         | библиотека, используется как зависимость           |
 
 ---
 
@@ -106,18 +140,48 @@ java -jar chaos-target-app/build/libs/chaos-target-app.jar
 
 ---
 
+## API эндпоинты
+
+### Deployments API (`/api/v1/chaos/deployments`)
+
+| Метод  | Путь                | Описание                         |
+|--------|---------------------|----------------------------------|
+| POST   | `/`                 | Деплой Docker Compose в K8s      |
+| GET    | `/`                 | Список всех деплойментов         |
+| GET    | `/{id}`             | Получить деплоймент по ID        |
+| DELETE | `/{id}`             | Удалить деплоймент и namespace   |
+
+### Experiments API (`/api/v1/chaos/experiments`)
+
+| Метод | Путь                        | Описание                         |
+|-------|-----------------------------|----------------------------------|
+| POST  | `/`                         | Запустить хаос-эксперимент       |
+| GET   | `/`                         | Список экспериментов             |
+| GET   | `/?deploymentId={uuid}`     | Фильтрация по деплойменту        |
+| GET   | `/{id}`                     | Получить эксперимент по ID       |
+
+### Типы экспериментов
+
+| Тип              | Описание                                           |
+|------------------|-----------------------------------------------------|
+| `POD_KILL`       | Удаление случайного/целевого пода                   |
+| `RESOURCE_STRESS`| Создание stress-пода (CPU/память)                   |
+| `NETWORK_DELAY`  | Блокировка сетевого трафика через NetworkPolicy      |
+
+---
+
 ## Сборка Docker-образов
 
 ### chaos-api
 
 ```bash
-docker build -t chaos-api:latest -f chaos-api/Dockerfile .
+docker build -t chaos-api:latest -f docker/Dockerfile .
 ```
 
 ### chaos-target-app
 
 ```bash
-docker build -t chaos-target-app:latest -f chaos-target-app/Dockerfile .
+docker build -t chaos-target-app:latest -f docker/Dockerfile.target .
 ```
 
 ### Публикация в приватный реестр
@@ -152,8 +216,24 @@ docker compose -f docker/docker-compose.dev.yml up --build
 | Liquibase               | 5.0.1   |
 | Kubernetes Java Client  | 24.0.0  |
 | Lombok                  | 1.18.42 |
+| MapStruct               | 1.6.3   |
+| OpenAPI Generator       | 7.12.0  |
 | Testcontainers          | 1.21.3  |
 | SpringDoc OpenAPI       | 2.8.14  |
+
+---
+
+## Тестирование
+
+Проект использует **Testcontainers** для интеграционных тестов (требуется Docker):
+
+```bash
+./gradlew :chaos-api:test
+```
+
+Тестовые классы:
+- `DeploymentIntegrationTest` — 8 тестов CRUD деплойментов
+- `ExperimentIntegrationTest` — 7 тестов API экспериментов
 
 ---
 
@@ -178,3 +258,7 @@ gradle wrapper --gradle-version 9.1.0
 
 PostgreSQL не запущен или переменные окружения не заданы.
 Проверьте значения: `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, `SPRING_DATASOURCE_PASSWORD`.
+
+### Тесты падают с `DockerClientProviderStrategy`
+
+Docker не запущен. Testcontainers требует работающий Docker для создания временной PostgreSQL.

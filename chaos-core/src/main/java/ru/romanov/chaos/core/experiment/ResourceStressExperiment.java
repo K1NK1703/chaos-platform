@@ -1,11 +1,13 @@
 package ru.romanov.chaos.core.experiment;
 
 import io.kubernetes.client.openapi.ApiException;
-import io.kubernetes.client.openapi.apis.CoreV1Api;
+import io.kubernetes.client.openapi.apis.BatchV1Api;
 import io.kubernetes.client.openapi.models.V1Container;
+import io.kubernetes.client.openapi.models.V1Job;
+import io.kubernetes.client.openapi.models.V1JobSpec;
 import io.kubernetes.client.openapi.models.V1ObjectMeta;
-import io.kubernetes.client.openapi.models.V1Pod;
 import io.kubernetes.client.openapi.models.V1PodSpec;
+import io.kubernetes.client.openapi.models.V1PodTemplateSpec;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -20,11 +22,11 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * Создаёт stress-под в namespace для нагрузки CPU и/или памяти.
+ * Создаёт stress-Job в namespace для нагрузки CPU и/или памяти.
  *
  * Использует образ polinux/stress (утилита `stress` из Linux).
- * Под создаётся с restartPolicy=Never и activeDeadlineSeconds,
- * чтобы автоматически завершиться после указанного времени.
+ * Job создаётся с backoffLimit=0 (без ретраев) и activeDeadlineSeconds
+ * для автоматического завершения.
  *
  * Примеры нагрузки:
  * - CPU: stress --cpu 2 --timeout 60s  (2 ядра на 60 секунд)
@@ -38,7 +40,7 @@ import java.util.UUID;
 @Slf4j
 public class ResourceStressExperiment implements ChaosExperiment {
 
-    private final CoreV1Api coreV1Api;
+    private final BatchV1Api batchV1Api;
 
     private static final String STRESS_IMAGE = "polinux/stress";
 
@@ -51,43 +53,52 @@ public class ResourceStressExperiment implements ChaosExperiment {
     public ExperimentResult execute(ExperimentParams params) {
         LocalDateTime startedAt = LocalDateTime.now();
         String namespace = params.getNamespace();
-        String podName = "stress-" + UUID.randomUUID().toString().substring(0, 8);
+        String jobName = "stress-" + UUID.randomUUID().toString().substring(0, 8);
 
         try {
             List<String> command = buildStressCommand(params);
 
-            log.info("Creating stress pod [{}] in namespace [{}] with command: {}",
-                    podName, namespace, command);
+            log.info("Creating stress job [{}] in namespace [{}] with command: {}",
+                    jobName, namespace, command);
 
-            // Создаём под с утилитой stress
-            V1Pod stressPod = new V1Pod()
+            V1Job stressJob = new V1Job()
                     .metadata(new V1ObjectMeta()
-                            .name(podName)
+                            .name(jobName)
                             .namespace(namespace)
                             .labels(Map.of(
                                     "app", "chaos-stress",
                                     "chaos-experiment", "resource-stress"
                             )))
-                    .spec(new V1PodSpec()
-                            // Never — под не перезапускается после завершения
-                            .restartPolicy("Never")
-                            // Автоматическое завершение через N секунд (защита от зависания)
+                    .spec(new V1JobSpec()
+                            // Не ретраить при падении
+                            .backoffLimit(0)
+                            // Автоматическое завершение через N секунд
                             .activeDeadlineSeconds((long) params.getDurationSeconds() + 10)
-                            .containers(List.of(
-                                    new V1Container()
-                                            .name("stress")
-                                            .image(STRESS_IMAGE)
-                                            .command(command)
-                            )));
+                            // Удалить поды Job через 60 секунд после завершения
+                            .ttlSecondsAfterFinished(60)
+                            .template(new V1PodTemplateSpec()
+                                    .metadata(new V1ObjectMeta()
+                                            .labels(Map.of(
+                                                    "app", "chaos-stress",
+                                                    "chaos-experiment", "resource-stress"
+                                            )))
+                                    .spec(new V1PodSpec()
+                                            .restartPolicy("Never")
+                                            .containers(List.of(
+                                                    new V1Container()
+                                                            .name("stress")
+                                                            .image(STRESS_IMAGE)
+                                                            .command(command)
+                                            )))));
 
-            coreV1Api.createNamespacedPod(namespace, stressPod).execute();
+            batchV1Api.createNamespacedJob(namespace, stressJob).execute();
 
-            log.info("Stress pod [{}] created, will run for {} seconds",
-                    podName, params.getDurationSeconds());
+            log.info("Stress job [{}] created, will run for {} seconds",
+                    jobName, params.getDurationSeconds());
 
             return ExperimentResult.builder()
                     .success(true)
-                    .message("Stress pod created: " + podName
+                    .message("Stress job created: " + jobName
                             + ", duration: " + params.getDurationSeconds() + "s"
                             + ", cpu: " + params.getCpuLoad()
                             + ", memory: " + params.getMemoryLoad())
@@ -96,7 +107,7 @@ public class ResourceStressExperiment implements ChaosExperiment {
                     .build();
 
         } catch (ApiException e) {
-            log.error("Failed to create stress pod in namespace [{}]: {} (code={})",
+            log.error("Failed to create stress job in namespace [{}]: {} (code={})",
                     namespace, e.getResponseBody(), e.getCode(), e);
 
             return ExperimentResult.builder()
@@ -110,22 +121,16 @@ public class ResourceStressExperiment implements ChaosExperiment {
 
     /**
      * Собирает команду для утилиты stress.
-     * Примеры:
-     *   ["stress", "--cpu", "2", "--timeout", "60s"]
-     *   ["stress", "--vm", "1", "--vm-bytes", "256M", "--timeout", "60s"]
-     *   ["stress", "--cpu", "1", "--vm", "1", "--vm-bytes", "128M", "--timeout", "30s"]
      */
     private List<String> buildStressCommand(ExperimentParams params) {
         List<String> command = new ArrayList<>();
         command.add("stress");
 
-        // CPU нагрузка: --cpu N (количество workers, каждый грузит 1 ядро)
         if (params.getCpuLoad() != null && !params.getCpuLoad().isBlank()) {
             command.add("--cpu");
             command.add(params.getCpuLoad());
         }
 
-        // Memory нагрузка: --vm 1 --vm-bytes SIZE
         if (params.getMemoryLoad() != null && !params.getMemoryLoad().isBlank()) {
             command.add("--vm");
             command.add("1");
@@ -133,7 +138,6 @@ public class ResourceStressExperiment implements ChaosExperiment {
             command.add(params.getMemoryLoad());
         }
 
-        // Тайм-аут — через сколько stress автоматически завершится
         command.add("--timeout");
         command.add(params.getDurationSeconds() + "s");
 

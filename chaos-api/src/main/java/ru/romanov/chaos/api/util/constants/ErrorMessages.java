@@ -9,4 +9,6 @@ public final class ErrorMessages {
     public static final String DEPLOYMENT_NOT_FOUND = "Deployment not found: ";
     public static final String DEPLOYMENT_FAILED = "Deployment failed";
     public static final String NAMESPACE_DELETION_FAILED = "Failed to delete namespace: ";
+
+    public static final String EXPERIMENT_NOT_FOUND = "Experiment not found: ";
 }

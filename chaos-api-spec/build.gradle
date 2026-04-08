@@ -1,0 +1,65 @@
+plugins {
+    alias(libs.plugins.openapi.generator)
+}
+
+dependencies {
+    implementation libs.spring.boot.starter.web
+    implementation libs.spring.boot.starter.validation
+    implementation libs.swagger.annotations
+    implementation libs.jackson.databind.nullable
+}
+
+tasks.register('generateDeploymentsApi', org.openapitools.generator.gradle.plugin.tasks.GenerateTask) {
+    generatorName = 'spring'
+    inputSpec = "${projectDir}/src/main/resources/openapi/deployments-api.yaml"
+    outputDir = "${layout.buildDirectory.get()}/generated"
+    apiPackage = 'ru.romanov.chaos.spec.api'
+    modelPackage = 'ru.romanov.chaos.spec.model'
+    configOptions = [
+            interfaceOnly      : 'true',
+            useSpringBoot3     : 'true',
+            useTags            : 'true',
+            skipDefaultInterface: 'false',
+            openApiNullable    : 'false',
+            documentationProvider: 'none',
+            generatedConstructorWithRequiredArgs: 'false'
+    ]
+    typeMappings = [
+            'DateTime': 'java.time.LocalDateTime'
+    ]
+    importMappings = [
+            'LocalDateTime': 'java.time.LocalDateTime'
+    ]
+}
+
+// Генерация для Experiments API
+tasks.register('generateExperimentsApi', org.openapitools.generator.gradle.plugin.tasks.GenerateTask) {
+    generatorName = 'spring'
+    inputSpec = "${projectDir}/src/main/resources/openapi/experiments-api.yaml"
+    outputDir = "${layout.buildDirectory.get()}/generated"
+    apiPackage = 'ru.romanov.chaos.spec.api'
+    modelPackage = 'ru.romanov.chaos.spec.model'
+    configOptions = [
+            interfaceOnly      : 'true',
+            useSpringBoot3     : 'true',
+            useTags            : 'true',
+            skipDefaultInterface: 'false',
+            openApiNullable    : 'false',
+            documentationProvider: 'none',
+            generatedConstructorWithRequiredArgs: 'false'
+    ]
+    typeMappings = [
+            'DateTime': 'java.time.LocalDateTime'
+    ]
+    importMappings = [
+            'LocalDateTime': 'java.time.LocalDateTime'
+    ]
+}
+
+tasks.named('compileJava') {
+    dependsOn 'generateDeploymentsApi', 'generateExperimentsApi'
+}
+
+sourceSets.main.java.srcDir "${layout.buildDirectory.get()}/generated/src/main/java"
+
+bootJar { enabled = false }

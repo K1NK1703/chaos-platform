@@ -1,0 +1,168 @@
+openapi: 3.0.3
+info:
+  title: Chaos Platform — Deployments API
+  description: API для управления деплойментами Docker Compose в Kubernetes
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8080
+    description: Local dev
+
+tags:
+  - name: Deployments
+    description: Управление деплойментами
+
+paths:
+  /api/v1/chaos/deployments:
+    post:
+      tags:
+        - Deployments
+      operationId: deployCompose
+      summary: Деплой Docker Compose файла в Kubernetes
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Docker Compose файл (.yml/.yaml)
+              required:
+                - file
+      responses:
+        '202':
+          description: Compose принят, namespace создаётся
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentResponse'
+        '400':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Внутренняя ошибка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    get:
+      tags:
+        - Deployments
+      operationId: getAllDeployments
+      summary: Список всех деплойментов
+      responses:
+        '200':
+          description: Список деплойментов
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DeploymentListResponse'
+
+  /api/v1/chaos/deployments/{id}:
+    get:
+      tags:
+        - Deployments
+      operationId: getDeploymentById
+      summary: Получить деплоймент по ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Деплоймент найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeploymentListResponse'
+        '404':
+          description: Деплоймент не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    delete:
+      tags:
+        - Deployments
+      operationId: deleteDeployment
+      summary: Удалить деплоймент и его namespace
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Деплоймент удалён
+        '404':
+          description: Деплоймент не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    DeploymentStatus:
+      type: string
+      enum:
+        - RUNNING
+        - DELETING
+        - DELETED
+        - FAILED
+
+    DeploymentResponse:
+      type: object
+      properties:
+        deploymentId:
+          type: string
+          format: uuid
+        namespaceName:
+          type: string
+        status:
+          $ref: '#/components/schemas/DeploymentStatus'
+        message:
+          type: string
+
+    DeploymentListResponse:
+      type: object
+      properties:
+        deploymentId:
+          type: string
+          format: uuid
+        namespaceName:
+          type: string
+        status:
+          $ref: '#/components/schemas/DeploymentStatus'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ErrorResponse:
+      type: object
+      properties:
+        errorCode:
+          type: string
+        message:
+          type: string
+        timestamp:
+          type: string
+          format: date-time

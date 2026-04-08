@@ -1,6 +1,9 @@
 spring:
   application:
     name: chaos-target-app
+  web:
+    resources:
+      add-mappings: false
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5433/chaos_target}
     username: ${DB_USERNAME:chaos}

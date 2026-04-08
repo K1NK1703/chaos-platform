@@ -4,6 +4,7 @@ dependencies {
     implementation libs.spring.boot.starter.actuator
     implementation libs.spring.boot.starter.validation
 
+    implementation project(':chaos-api-spec')
     implementation project(':chaos-db')
     implementation project(':chaos-core')
     runtimeOnly libs.postgresql
@@ -14,6 +15,9 @@ dependencies {
     implementation libs.jackson.dataformat.yaml
 
     implementation libs.springdoc.openapi
+
+    implementation libs.mapstruct
+    annotationProcessor libs.mapstruct.processor
 }
 
 jar { enabled = false }

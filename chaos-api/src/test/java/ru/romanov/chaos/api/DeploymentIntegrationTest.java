@@ -1,5 +1,6 @@
 package ru.romanov.chaos.api;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -11,9 +12,11 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import ru.romanov.chaos.api.config.KubernetesDeployer;
+import ru.romanov.chaos.core.runner.ExperimentRunner;
 import ru.romanov.chaos.db.entity.DeploymentRecord;
 import ru.romanov.chaos.db.enums.DeploymentStatus;
 import ru.romanov.chaos.db.repository.DeploymentRepository;
+import ru.romanov.chaos.db.repository.ExperimentRepository;
 import ru.romanov.chaos.api.util.ClockUtil;
 
 import java.time.LocalDateTime;
@@ -52,8 +55,20 @@ class DeploymentIntegrationTest {
     @Autowired
     private DeploymentRepository deploymentRepository;
 
+    @Autowired
+    private ExperimentRepository experimentRepository;
+
     @MockitoBean
     private KubernetesDeployer kubernetesDeployer;
+
+    @MockitoBean
+    private ExperimentRunner experimentRunner;
+
+    @BeforeEach
+    void setUp() {
+        experimentRepository.deleteAll();
+        deploymentRepository.deleteAll();
+    }
 
     @Test
     @DisplayName("POST /deployments — successful deploy returns 202")
@@ -101,8 +116,6 @@ class DeploymentIntegrationTest {
     @Test
     @DisplayName("GET /deployments — returns list of deployments")
     void getAllDeployments_success() throws Exception {
-        deploymentRepository.deleteAll();
-
         LocalDateTime now = ClockUtil.now();
         deploymentRepository.save(new DeploymentRecord(
                 null, "chaos-ns-1", DeploymentStatus.RUNNING, VALID_COMPOSE, now, now
@@ -121,8 +134,6 @@ class DeploymentIntegrationTest {
     @Test
     @DisplayName("GET /deployments/{id} — existing deployment returns 200")
     void getDeploymentById_success() throws Exception {
-        deploymentRepository.deleteAll();
-
         LocalDateTime now = ClockUtil.now();
         DeploymentRecord saved = deploymentRepository.save(new DeploymentRecord(
                 null, "chaos-ns-get", DeploymentStatus.RUNNING, VALID_COMPOSE, now, now
@@ -149,8 +160,6 @@ class DeploymentIntegrationTest {
     @DisplayName("DELETE /deployments/{id} — successful deletion returns 204")
     void deleteDeployment_success() throws Exception {
         doNothing().when(kubernetesDeployer).deleteNamespace(any());
-
-        deploymentRepository.deleteAll();
 
         LocalDateTime now = ClockUtil.now();
         DeploymentRecord saved = deploymentRepository.save(new DeploymentRecord(

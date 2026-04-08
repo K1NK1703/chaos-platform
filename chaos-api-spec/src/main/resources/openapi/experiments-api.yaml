@@ -1,0 +1,172 @@
+openapi: 3.0.3
+info:
+  title: Chaos Platform — Experiments API
+  description: API для управления хаос-экспериментами
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8080
+    description: Local dev
+
+tags:
+  - name: Experiments
+    description: Управление хаос-экспериментами
+
+paths:
+  /api/v1/chaos/experiments:
+    post:
+      tags:
+        - Experiments
+      operationId: submitExperiment
+      summary: Запустить хаос-эксперимент
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExperimentRequest'
+      responses:
+        '202':
+          description: Эксперимент принят и запускается
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExperimentResponse'
+        '400':
+          description: Ошибка валидации
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Внутренняя ошибка
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+    get:
+      tags:
+        - Experiments
+      operationId: getAllExperiments
+      summary: Список экспериментов (с опциональной фильтрацией по deploymentId)
+      parameters:
+        - name: deploymentId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Фильтрация по ID деплоймента
+      responses:
+        '200':
+          description: Список экспериментов
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ExperimentResponse'
+
+  /api/v1/chaos/experiments/{id}:
+    get:
+      tags:
+        - Experiments
+      operationId: getExperimentById
+      summary: Получить эксперимент по ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Эксперимент найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExperimentResponse'
+        '404':
+          description: Эксперимент не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    ExperimentType:
+      type: string
+      enum:
+        - POD_KILL
+        - NETWORK_DELAY
+        - RESOURCE_STRESS
+
+    ExperimentStatus:
+      type: string
+      enum:
+        - PENDING
+        - RUNNING
+        - COMPLETED
+        - FAILED
+
+    ExperimentRequest:
+      type: object
+      required:
+        - deploymentId
+        - type
+      properties:
+        deploymentId:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/ExperimentType'
+        targetPod:
+          type: string
+        durationSeconds:
+          type: integer
+          minimum: 1
+          maximum: 600
+          default: 30
+        cpuLoad:
+          type: string
+        memoryLoad:
+          type: string
+
+    ExperimentResponse:
+      type: object
+      properties:
+        experimentId:
+          type: string
+          format: uuid
+        deploymentId:
+          type: string
+          format: uuid
+        type:
+          $ref: '#/components/schemas/ExperimentType'
+        status:
+          $ref: '#/components/schemas/ExperimentStatus'
+        result:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+
+    ErrorResponse:
+      type: object
+      properties:
+        errorCode:
+          type: string
+        message:
+          type: string
+        timestamp:
+          type: string
+          format: date-time

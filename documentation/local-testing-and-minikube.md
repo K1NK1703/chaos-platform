@@ -48,7 +48,7 @@ docker exec -it <имя контейнера postgres> psql -U chaos -c "CREATE 
 Из корня проекта:
 
 ```powershell
-java -cp gradle/wrapper/gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain :chaos-target-app:bootJar -x test
+gradlew.bat :chaos-target-app:bootJar -x test
 ```
 
 JAR появится в `chaos-target-app/build/libs/chaos-target-app.jar`.
@@ -89,7 +89,7 @@ curl http://localhost:8081/api/stress
 
 ### Шаг 2.1 — Настроить Docker Desktop для работы с insecure registry
 
-Открыть Docker Desktop → Settings → Docker Engine.
+Открыть Docker Desktop -> Settings -> Docker Engine.
 Добавить в JSON:
 
 ```json
@@ -102,7 +102,7 @@ curl http://localhost:8081/api/stress
 
 ### Шаг 2.2 — Добавить registry.local в hosts
 
-Открыть `C:\Windows\System32\drivers\etc\hosts` **от имени администратора** (Блокнот → Запуск от администратора → Открыть файл).
+Открыть `C:\Windows\System32\drivers\etc\hosts` **от имени администратора** (Блокнот -> Запуск от администратора -> Открыть файл).
 
 Добавить строку:
 
@@ -137,7 +137,7 @@ curl http://registry.local:5000/v2/
 docker build -t registry.local:5000/chaos-target-app:1.0 -f docker/Dockerfile.target .
 ```
 
-Сборка занимает 2–5 минут при первом запуске (скачивает зависимости).
+Сборка занимает 2-5 минут при первом запуске (скачивает зависимости).
 
 ### Шаг 2.5 — Запушить образ в реестр
 
@@ -219,6 +219,12 @@ minikube ssh "curl http://registry.local:5000/v2/chaos-target-app/tags/list"
 docker compose -f docker/docker-compose.dev.yml up -d postgres chaos-api
 ```
 
+Или локально:
+
+```powershell
+gradlew.bat :chaos-api:bootRun
+```
+
 Swagger UI: `http://localhost:8080/swagger-ui/index.html`
 
 ### Шаг 4.2 — Создать docker-compose.yml для chaos-target-app
@@ -272,13 +278,70 @@ kubectl get services --all-namespaces
 
 ---
 
+## Часть 5 — Запуск хаос-экспериментов
+
+После успешного деплоя можно запускать эксперименты. Подставьте реальный `deploymentId` из ответа шага 4.4.
+
+### PodKill — удаление случайного пода
+
+```powershell
+curl.exe -X POST http://localhost:8080/api/v1/chaos/experiments `
+  -H "Content-Type: application/json" `
+  -d '{\"deploymentId\":\"<UUID>\",\"type\":\"POD_KILL\",\"durationSeconds\":30}'
+```
+
+Kubernetes автоматически поднимет новый под через ReplicaSet.
+
+### ResourceStress — нагрузка CPU/памяти
+
+```powershell
+curl.exe -X POST http://localhost:8080/api/v1/chaos/experiments `
+  -H "Content-Type: application/json" `
+  -d '{\"deploymentId\":\"<UUID>\",\"type\":\"RESOURCE_STRESS\",\"durationSeconds\":60,\"cpuLoad\":\"1\",\"memoryLoad\":\"128M\"}'
+```
+
+Создаёт stress-под, который грузит 1 CPU ядро и 128 МБ памяти в течение 60 секунд.
+
+### NetworkDelay — блокировка сетевого трафика
+
+```powershell
+curl.exe -X POST http://localhost:8080/api/v1/chaos/experiments `
+  -H "Content-Type: application/json" `
+  -d '{\"deploymentId\":\"<UUID>\",\"type\":\"NETWORK_DELAY\",\"durationSeconds\":30}'
+```
+
+Создаёт NetworkPolicy, блокирующую входящий трафик на 30 секунд, затем удаляет её.
+
+### Проверить статус эксперимента
+
+```powershell
+# Все эксперименты
+curl http://localhost:8080/api/v1/chaos/experiments
+
+# Конкретный эксперимент
+curl http://localhost:8080/api/v1/chaos/experiments/<experiment-uuid>
+
+# Эксперименты для конкретного деплоймента
+curl "http://localhost:8080/api/v1/chaos/experiments?deploymentId=<UUID>"
+```
+
+Статусы: `PENDING` -> `RUNNING` -> `COMPLETED` / `FAILED`
+
+---
+
 ## Быстрая шпаргалка
 
 ```powershell
 # Запустить окружение
 docker compose -f docker/docker-compose.dev.yml up -d postgres registry
 
-# Собрать и запушить образ
+# Собрать проект
+gradlew.bat build -x test
+
+# Запустить chaos-api
+gradlew.bat :chaos-api:bootRun
+
+# Собрать и запушить образ target-app
 docker build -t registry.local:5000/chaos-target-app:1.0 -f docker/Dockerfile.target .
 docker push registry.local:5000/chaos-target-app:1.0
 
@@ -287,6 +350,9 @@ curl http://registry.local:5000/v2/_catalog
 
 # Запустить Minikube
 minikube start --insecure-registry="registry.local:5000"
+
+# Запустить тесты
+gradlew.bat :chaos-api:test
 
 # Остановить всё
 docker compose -f docker/docker-compose.dev.yml down

@@ -6,8 +6,11 @@ RUN apk add --no-cache bash dos2unix
 
 COPY gradle ./gradle
 COPY gradlew settings.gradle build.gradle ./
-COPY chaos-db/build.gradle ./chaos-db/
+COPY chaos-api-spec/build.gradle ./chaos-api-spec/
+COPY chaos-api-spec/src/main/resources/openapi ./chaos-api-spec/src/main/resources/openapi
 COPY chaos-api/build.gradle ./chaos-api/
+COPY chaos-core/build.gradle ./chaos-core/
+COPY chaos-db/build.gradle ./chaos-db/
 COPY chaos-target-app/build.gradle ./chaos-target-app/
 
 RUN dos2unix ./gradlew && chmod +x ./gradlew

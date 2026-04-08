@@ -7,19 +7,20 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import ru.romanov.chaos.api.config.DockerComposeParser;
 import ru.romanov.chaos.api.config.KubernetesDeployer;
-import ru.romanov.chaos.api.dto.response.DeploymentListResponse;
-import ru.romanov.chaos.api.dto.response.DeploymentResponse;
 import ru.romanov.chaos.api.exception.ChaosDeploymentException;
 import ru.romanov.chaos.api.exception.ChaosNamespaceDeletionException;
 import ru.romanov.chaos.api.exception.ChaosNotFoundException;
+import ru.romanov.chaos.api.mapper.DeploymentMapper;
 import ru.romanov.chaos.api.model.ComposeModel;
 import ru.romanov.chaos.db.entity.DeploymentRecord;
-import ru.romanov.chaos.db.enums.DeploymentStatus;
 import ru.romanov.chaos.db.repository.DeploymentRepository;
 import ru.romanov.chaos.api.service.DeploymentService;
 import ru.romanov.chaos.api.util.ClockUtil;
 import ru.romanov.chaos.api.util.constants.ErrorMessages;
 import ru.romanov.chaos.api.validation.ComposeFileValidator;
+import ru.romanov.chaos.spec.model.DeploymentListResponse;
+import ru.romanov.chaos.spec.model.DeploymentResponse;
+import ru.romanov.chaos.spec.model.DeploymentStatus;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
@@ -34,6 +35,7 @@ public class DeploymentServiceImpl implements DeploymentService {
     private final KubernetesDeployer deployer;
     private final ComposeFileValidator fileValidator;
     private final DeploymentRepository deploymentRepository;
+    private final DeploymentMapper deploymentMapper;
 
     @Transactional
     @Override
@@ -45,11 +47,16 @@ public class DeploymentServiceImpl implements DeploymentService {
             String namespaceName = deployer.deploy(model);
 
             LocalDateTime now = ClockUtil.now();
-            DeploymentRecord record = new DeploymentRecord(null, namespaceName, DeploymentStatus.RUNNING, yaml, now, now);
+            DeploymentRecord record = new DeploymentRecord(null, namespaceName,
+                    ru.romanov.chaos.db.enums.DeploymentStatus.RUNNING, yaml, now, now);
             record = deploymentRepository.save(record);
 
-            return new DeploymentResponse(record.getId(), namespaceName, DeploymentStatus.RUNNING,
-                    "Compose accepted, namespace created: " + namespaceName);
+            DeploymentResponse response = new DeploymentResponse();
+            response.setDeploymentId(record.getId());
+            response.setNamespaceName(namespaceName);
+            response.setStatus(DeploymentStatus.RUNNING);
+            response.setMessage("Compose accepted, namespace created: " + namespaceName);
+            return response;
 
         } catch (IOException | ApiException e) {
             throw new ChaosDeploymentException(ErrorMessages.DEPLOYMENT_FAILED, e);
@@ -58,15 +65,13 @@ public class DeploymentServiceImpl implements DeploymentService {
 
     @Override
     public List<DeploymentListResponse> getAllDeployments() {
-        return deploymentRepository.findAll().stream()
-                .map(this::toListResponse)
-                .toList();
+        return deploymentMapper.toListResponseList(deploymentRepository.findAll());
     }
 
     @Override
     public DeploymentListResponse getDeploymentById(UUID id) {
         return deploymentRepository.findById(id)
-                .map(this::toListResponse)
+                .map(deploymentMapper::toListResponse)
                 .orElseThrow(() -> new ChaosNotFoundException(ErrorMessages.DEPLOYMENT_NOT_FOUND + id));
     }
 
@@ -76,27 +81,22 @@ public class DeploymentServiceImpl implements DeploymentService {
         DeploymentRecord record = deploymentRepository.findById(id)
                 .orElseThrow(() -> new ChaosNotFoundException(ErrorMessages.DEPLOYMENT_NOT_FOUND + id));
 
-        record.setStatus(DeploymentStatus.DELETING);
+        record.setStatus(ru.romanov.chaos.db.enums.DeploymentStatus.DELETING);
         record.setUpdatedAt(ClockUtil.now());
         deploymentRepository.save(record);
 
         try {
             deployer.deleteNamespace(record.getNamespaceName());
         } catch (ApiException e) {
-            record.setStatus(DeploymentStatus.FAILED);
+            record.setStatus(ru.romanov.chaos.db.enums.DeploymentStatus.FAILED);
             record.setUpdatedAt(ClockUtil.now());
             deploymentRepository.save(record);
             throw new ChaosNamespaceDeletionException(
                     ErrorMessages.NAMESPACE_DELETION_FAILED + record.getNamespaceName(), e);
         }
 
-        record.setStatus(DeploymentStatus.DELETED);
+        record.setStatus(ru.romanov.chaos.db.enums.DeploymentStatus.DELETED);
         record.setUpdatedAt(ClockUtil.now());
         deploymentRepository.save(record);
-    }
-
-    private DeploymentListResponse toListResponse(DeploymentRecord r) {
-        return new DeploymentListResponse(r.getId(), r.getNamespaceName(), r.getStatus(),
-                r.getCreatedAt(), r.getUpdatedAt());
     }
 }
