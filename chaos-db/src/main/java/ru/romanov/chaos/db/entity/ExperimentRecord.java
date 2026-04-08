@@ -1,4 +1,4 @@
-package ru.romanov.chaos.api.model.entity;
+package ru.romanov.chaos.db.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -16,8 +16,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
-import ru.romanov.chaos.api.model.enums.ExperimentStatus;
-import ru.romanov.chaos.api.model.enums.ExperimentType;
+import ru.romanov.chaos.db.enums.ExperimentStatus;
+import ru.romanov.chaos.db.enums.ExperimentType;
 
 import java.time.LocalDateTime;
 import java.util.UUID;

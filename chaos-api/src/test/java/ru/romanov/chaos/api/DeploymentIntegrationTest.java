@@ -11,9 +11,9 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import ru.romanov.chaos.api.config.KubernetesDeployer;
-import ru.romanov.chaos.api.model.entity.DeploymentRecord;
-import ru.romanov.chaos.api.model.enums.DeploymentStatus;
-import ru.romanov.chaos.api.repository.DeploymentRepository;
+import ru.romanov.chaos.db.entity.DeploymentRecord;
+import ru.romanov.chaos.db.enums.DeploymentStatus;
+import ru.romanov.chaos.db.repository.DeploymentRepository;
 import ru.romanov.chaos.api.util.ClockUtil;
 
 import java.time.LocalDateTime;

@@ -1,8 +1,8 @@
-package ru.romanov.chaos.api.repository;
+package ru.romanov.chaos.db.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
-import ru.romanov.chaos.api.model.entity.DeploymentRecord;
+import ru.romanov.chaos.db.entity.DeploymentRecord;
 
 import java.util.UUID;
 

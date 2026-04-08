@@ -5,6 +5,7 @@ dependencies {
     implementation libs.spring.boot.starter.validation
 
     implementation project(':chaos-db')
+    implementation project(':chaos-core')
     runtimeOnly libs.postgresql
 
     implementation libs.k8s.client.java

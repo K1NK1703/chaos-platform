@@ -1,4 +1,4 @@
-package ru.romanov.chaos.api.model.enums;
+package ru.romanov.chaos.db.enums;
 
 public enum DeploymentStatus {
     RUNNING,

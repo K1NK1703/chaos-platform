@@ -1,7 +1,7 @@
 package ru.romanov.chaos.api.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import ru.romanov.chaos.api.model.enums.DeploymentStatus;
+import ru.romanov.chaos.db.enums.DeploymentStatus;
 
 import java.time.LocalDateTime;
 import java.util.UUID;

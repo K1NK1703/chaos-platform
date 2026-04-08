@@ -1,4 +1,4 @@
-package ru.romanov.chaos.api.model.entity;
+package ru.romanov.chaos.db.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
