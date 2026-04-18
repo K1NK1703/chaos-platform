@@ -17,3 +17,6 @@ databaseChangeLog:
   - include:
       file: changelog/v_1_3_0-create-experiment-schedule-table.sql
       relativeToChangelogFile: true
+  - include:
+      file: changelog/v_1_4_0-add-deployment-probe-config.sql
+      relativeToChangelogFile: true

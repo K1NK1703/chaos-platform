@@ -13,6 +13,7 @@
             <option value="$PROJECT_DIR$/chaos-api-spec" />
             <option value="$PROJECT_DIR$/chaos-core" />
             <option value="$PROJECT_DIR$/chaos-db" />
+            <option value="$PROJECT_DIR$/chaos-metrics" />
             <option value="$PROJECT_DIR$/chaos-target-app" />
           </set>
         </option>
@@ -26,6 +27,7 @@
             <option value="$PROJECT_DIR$/chaos-api-spec" />
             <option value="$PROJECT_DIR$/chaos-core" />
             <option value="$PROJECT_DIR$/chaos-db" />
+            <option value="$PROJECT_DIR$/chaos-metrics" />
             <option value="$PROJECT_DIR$/chaos-target-app" />
           </set>
         </option>

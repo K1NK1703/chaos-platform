@@ -1,0 +1,36 @@
+global:
+  scrape_interval: 5s
+  evaluation_interval: 15s
+
+scrape_configs:
+  # 1) Универсальная blackbox-проба: работает для любого HTTP-приложения,
+  #    не требует от клиента экспорта Prometheus.
+  - job_name: 'deployment-probe'
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    file_sd_configs:
+      - files: ['/etc/prometheus/targets.d/probes/*.json']
+        refresh_interval: 10s
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # 2) Опциональный scrape внутренних метрик (только если клиент указал metricsPath).
+  - job_name: 'deployment-metrics'
+    file_sd_configs:
+      - files: ['/etc/prometheus/targets.d/metrics/*.json']
+        refresh_interval: 10s
+
+  # 3) Самонаблюдение платформы.
+  - job_name: 'chaos-api'
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ['chaos-api:8080']
+        labels:
+          deployment_id: 'chaos-api-self'
+          

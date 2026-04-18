@@ -42,6 +42,15 @@ public class DeploymentRecord {
     @Column(name = "compose_body", columnDefinition = "TEXT")
     private String composeBody;
 
+    @Column(name = "health_check_path", nullable = false, length = 255)
+    private String healthCheckPath;
+
+    @Column(name = "health_check_port")
+    private Integer healthCheckPort;
+
+    @Column(name = "metrics_path", length = 255)
+    private String metricsPath;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 

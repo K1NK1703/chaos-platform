@@ -118,10 +118,10 @@ class DeploymentIntegrationTest {
     void getAllDeployments_success() throws Exception {
         LocalDateTime now = ClockUtil.now();
         deploymentRepository.save(new DeploymentRecord(
-                null, "chaos-ns-1", DeploymentStatus.RUNNING, VALID_COMPOSE, now, now
+                null, "chaos-ns-1", DeploymentStatus.RUNNING, VALID_COMPOSE, "/", null, null, now, now
         ));
         deploymentRepository.save(new DeploymentRecord(
-                null, "chaos-ns-2", DeploymentStatus.RUNNING, VALID_COMPOSE, now, now
+                null, "chaos-ns-2", DeploymentStatus.RUNNING, VALID_COMPOSE, "/", null, null, now, now
         ));
 
         mockMvc.perform(get(BASE_URL))
@@ -136,7 +136,7 @@ class DeploymentIntegrationTest {
     void getDeploymentById_success() throws Exception {
         LocalDateTime now = ClockUtil.now();
         DeploymentRecord saved = deploymentRepository.save(new DeploymentRecord(
-                null, "chaos-ns-get", DeploymentStatus.RUNNING, VALID_COMPOSE, now, now
+                null, "chaos-ns-get", DeploymentStatus.RUNNING, VALID_COMPOSE, "/", null, null, now, now
         ));
 
         mockMvc.perform(get(BASE_URL + "/{id}", saved.getId()))
@@ -163,7 +163,7 @@ class DeploymentIntegrationTest {
 
         LocalDateTime now = ClockUtil.now();
         DeploymentRecord saved = deploymentRepository.save(new DeploymentRecord(
-                null, "chaos-ns-del", DeploymentStatus.RUNNING, VALID_COMPOSE, now, now
+                null, "chaos-ns-del", DeploymentStatus.RUNNING, VALID_COMPOSE, "/", null, null, now, now
         ));
 
         mockMvc.perform(delete(BASE_URL + "/{id}", saved.getId()))

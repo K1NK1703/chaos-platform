@@ -19,8 +19,12 @@ public class DockerComposeController implements DeploymentsApi {
     private final DeploymentService deploymentService;
 
     @Override
-    public ResponseEntity<DeploymentResponse> deployCompose(MultipartFile file) {
-        return ResponseEntity.accepted().body(deploymentService.deployFromCompose(file));
+    public ResponseEntity<DeploymentResponse> deployCompose(MultipartFile file,
+                                                            String healthCheckPath,
+                                                            Integer healthCheckPort,
+                                                            String metricsPath) {
+        return ResponseEntity.accepted().body(
+                deploymentService.deployFromCompose(file, healthCheckPath, healthCheckPort, metricsPath));
     }
 
     @Override

@@ -31,6 +31,24 @@ chaos:
     username: ${REGISTRY_USERNAME}
     password: ${REGISTRY_PASSWORD}
     secret-name: ${REGISTRY_SECRET_NAME:registry-credentials}
+  metrics:
+    prometheus:
+      url: ${PROMETHEUS_URL:http://localhost:9090}
+      window-padding-seconds: 60
+      step-seconds: 5
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, metrics, prometheus
+  endpoint:
+    health:
+      show-details: always
+  prometheus:
+    metrics:
+      export:
+        enabled: true
 
 logging:
   level:

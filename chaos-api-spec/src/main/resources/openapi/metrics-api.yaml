@@ -1,0 +1,98 @@
+openapi: 3.0.3
+info:
+  title: Chaos Platform — Metrics API
+  description: API для получения метрик надёжности (Uptime / MTTR / MTBF / ErrorRate), собранных после хаос-экспериментов
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8080
+    description: Local dev
+
+tags:
+  - name: Metrics
+    description: Метрики надёжности по деплойментам
+
+paths:
+  /api/v1/chaos/metrics/{deploymentId}:
+    get:
+      tags:
+        - Metrics
+      operationId: getMetricsByDeployment
+      summary: Получить историю метрик надёжности по ID деплоймента
+      parameters:
+        - name: deploymentId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: История метрик по деплойменту
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MetricsResponse'
+        '404':
+          description: Деплоймент не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    MetricsResponse:
+      type: object
+      properties:
+        deploymentId:
+          type: string
+          format: uuid
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExperimentMetricsItem'
+
+    ExperimentMetricsItem:
+      type: object
+      properties:
+        experimentId:
+          type: string
+          format: uuid
+        experimentType:
+          type: string
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+        uptime:
+          type: number
+          format: double
+          description: Доля времени, когда probe_success==1 в окне эксперимента (0..1)
+        mttrSeconds:
+          type: number
+          format: double
+          description: Mean Time To Recovery — среднее время восстановления между падениями (секунды)
+        mtbfSeconds:
+          type: number
+          format: double
+          description: Mean Time Between Failures — среднее время между падениями (секунды)
+        errorRate:
+          type: number
+          format: double
+          description: Доля 5xx-ответов среди HTTP-запросов. Null, если metricsPath не указан для деплоймента.
+          nullable: true
+
+    ErrorResponse:
+      type: object
+      properties:
+        errorCode:
+          type: string
+        message:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+          

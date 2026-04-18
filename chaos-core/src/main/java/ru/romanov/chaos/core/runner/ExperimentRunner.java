@@ -1,9 +1,11 @@
 package ru.romanov.chaos.core.runner;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import ru.romanov.chaos.core.event.ExperimentCompletedEvent;
 import ru.romanov.chaos.db.entity.DeploymentRecord;
 import ru.romanov.chaos.db.entity.ExperimentRecord;
 import ru.romanov.chaos.db.enums.ExperimentStatus;
@@ -41,14 +43,16 @@ public class ExperimentRunner {
 
     private final ExperimentRepository experimentRepository;
     private final DeploymentRepository deploymentRepository;
+    private final ApplicationEventPublisher eventPublisher;
     private final Map<ExperimentType, ChaosExperiment> experiments;
 
     public ExperimentRunner(ExperimentRepository experimentRepository,
                             DeploymentRepository deploymentRepository,
+                            ApplicationEventPublisher eventPublisher,
                             List<ChaosExperiment> experimentList) {
         this.experimentRepository = experimentRepository;
         this.deploymentRepository = deploymentRepository;
-        // Индексируем все реализации по типу: POD_KILL -> PodKillExperiment, и т.д.
+        this.eventPublisher = eventPublisher;
         this.experiments = experimentList.stream()
                 .collect(Collectors.toMap(ChaosExperiment::getType, Function.identity()));
     }
@@ -127,6 +131,8 @@ public class ExperimentRunner {
             log.info("Experiment [{}] finished: status={}, message={}",
                     experimentId, record.getStatus(), result.getMessage());
 
+            publishCompleted(record);
+
         } catch (Exception e) {
             log.error("Experiment [{}] threw exception", experimentId, e);
             failExperiment(record, "Unexpected error: " + e.getMessage());
@@ -139,5 +145,17 @@ public class ExperimentRunner {
         record.setFinishedAt(LocalDateTime.now());
         record.setUpdatedAt(LocalDateTime.now());
         experimentRepository.save(record);
+        publishCompleted(record);
+    }
+
+    private void publishCompleted(ExperimentRecord record) {
+        eventPublisher.publishEvent(new ExperimentCompletedEvent(
+                record.getId(),
+                record.getDeployment().getId(),
+                record.getType(),
+                record.getStatus(),
+                record.getStartedAt(),
+                record.getFinishedAt()
+        ));
     }
 }

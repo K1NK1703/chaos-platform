@@ -3,10 +3,12 @@ dependencies {
     implementation libs.spring.boot.starter.data.jpa
     implementation libs.spring.boot.starter.actuator
     implementation libs.spring.boot.starter.validation
+    implementation libs.micrometer.registry.prometheus
 
     implementation project(':chaos-api-spec')
     implementation project(':chaos-db')
     implementation project(':chaos-core')
+    implementation project(':chaos-metrics')
     runtimeOnly libs.postgresql
 
     implementation libs.k8s.client.java

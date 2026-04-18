@@ -30,6 +30,16 @@ paths:
                   type: string
                   format: binary
                   description: Docker Compose файл (.yml/.yaml)
+                healthCheckPath:
+                  type: string
+                  description: HTTP-путь для внешней blackbox-пробы. По умолчанию '/'.
+                  default: '/'
+                healthCheckPort:
+                  type: integer
+                  description: Порт сервиса, куда стучится blackbox. Если не указан, берётся основной порт из compose.
+                metricsPath:
+                  type: string
+                  description: HTTP-путь для Prometheus scrape (например, /actuator/prometheus). Если не указан, внутренние метрики не собираются.
               required:
                 - file
       responses:
@@ -149,6 +159,12 @@ components:
           type: string
         status:
           $ref: '#/components/schemas/DeploymentStatus'
+        healthCheckPath:
+          type: string
+        healthCheckPort:
+          type: integer
+        metricsPath:
+          type: string
         createdAt:
           type: string
           format: date-time

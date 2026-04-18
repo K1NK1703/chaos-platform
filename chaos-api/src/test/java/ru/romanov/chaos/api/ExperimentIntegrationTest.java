@@ -69,7 +69,7 @@ class ExperimentIntegrationTest {
 
         LocalDateTime now = LocalDateTime.now();
         savedDeployment = deploymentRepository.save(new DeploymentRecord(
-                null, "chaos-test-ns", DeploymentStatus.RUNNING, "services:", now, now
+                null, "chaos-test-ns", DeploymentStatus.RUNNING, "services:", "/", null, null, now, now
         ));
     }
 

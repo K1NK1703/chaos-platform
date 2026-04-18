@@ -39,7 +39,10 @@ public class DeploymentServiceImpl implements DeploymentService {
 
     @Transactional
     @Override
-    public DeploymentResponse deployFromCompose(MultipartFile file) {
+    public DeploymentResponse deployFromCompose(MultipartFile file,
+                                                String healthCheckPath,
+                                                Integer healthCheckPort,
+                                                String metricsPath) {
         fileValidator.validate(file);
         try {
             String yaml = new String(file.getBytes());
@@ -47,8 +50,15 @@ public class DeploymentServiceImpl implements DeploymentService {
             String namespaceName = deployer.deploy(model);
 
             LocalDateTime now = ClockUtil.now();
-            DeploymentRecord record = new DeploymentRecord(null, namespaceName,
-                    ru.romanov.chaos.db.enums.DeploymentStatus.RUNNING, yaml, now, now);
+            DeploymentRecord record = new DeploymentRecord();
+            record.setNamespaceName(namespaceName);
+            record.setStatus(ru.romanov.chaos.db.enums.DeploymentStatus.RUNNING);
+            record.setComposeBody(yaml);
+            record.setHealthCheckPath(healthCheckPath == null || healthCheckPath.isBlank() ? "/" : healthCheckPath);
+            record.setHealthCheckPort(healthCheckPort);
+            record.setMetricsPath(metricsPath);
+            record.setCreatedAt(now);
+            record.setUpdatedAt(now);
             record = deploymentRepository.save(record);
 
             DeploymentResponse response = new DeploymentResponse();

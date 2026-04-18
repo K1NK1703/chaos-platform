@@ -9,7 +9,10 @@ import java.util.UUID;
 
 public interface DeploymentService {
 
-    DeploymentResponse deployFromCompose(MultipartFile file);
+    DeploymentResponse deployFromCompose(MultipartFile file,
+                                         String healthCheckPath,
+                                         Integer healthCheckPort,
+                                         String metricsPath);
 
     List<DeploymentListResponse> getAllDeployments();
 
