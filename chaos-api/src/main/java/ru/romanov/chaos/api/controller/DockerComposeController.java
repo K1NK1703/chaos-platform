@@ -8,6 +8,7 @@ import ru.romanov.chaos.api.service.DeploymentService;
 import ru.romanov.chaos.spec.api.DeploymentsApi;
 import ru.romanov.chaos.spec.model.DeploymentListResponse;
 import ru.romanov.chaos.spec.model.DeploymentResponse;
+import ru.romanov.chaos.spec.model.PodInfo;
 
 import java.util.List;
 import java.util.UUID;
@@ -41,5 +42,10 @@ public class DockerComposeController implements DeploymentsApi {
     public ResponseEntity<Void> deleteDeployment(UUID id) {
         deploymentService.deleteDeployment(id);
         return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<List<PodInfo>> getDeploymentPods(UUID id) {
+        return ResponseEntity.ok(deploymentService.getDeploymentPods(id));
     }
 }

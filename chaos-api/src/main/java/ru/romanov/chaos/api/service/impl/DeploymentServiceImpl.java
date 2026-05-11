@@ -1,6 +1,9 @@
 package ru.romanov.chaos.api.service.impl;
 
 import io.kubernetes.client.openapi.ApiException;
+import io.kubernetes.client.openapi.apis.CoreV1Api;
+import io.kubernetes.client.openapi.models.V1ContainerStatus;
+import io.kubernetes.client.openapi.models.V1Pod;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,9 +24,11 @@ import ru.romanov.chaos.api.validation.ComposeFileValidator;
 import ru.romanov.chaos.spec.model.DeploymentListResponse;
 import ru.romanov.chaos.spec.model.DeploymentResponse;
 import ru.romanov.chaos.spec.model.DeploymentStatus;
+import ru.romanov.chaos.spec.model.PodInfo;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -36,6 +41,7 @@ public class DeploymentServiceImpl implements DeploymentService {
     private final ComposeFileValidator fileValidator;
     private final DeploymentRepository deploymentRepository;
     private final DeploymentMapper deploymentMapper;
+    private final CoreV1Api coreV1Api;
 
     @Transactional
     @Override
@@ -108,5 +114,51 @@ public class DeploymentServiceImpl implements DeploymentService {
         record.setStatus(ru.romanov.chaos.db.enums.DeploymentStatus.DELETED);
         record.setUpdatedAt(ClockUtil.now());
         deploymentRepository.save(record);
+    }
+
+    @Override
+    public List<PodInfo> getDeploymentPods(UUID id) {
+        DeploymentRecord record = deploymentRepository.findById(id)
+                .orElseThrow(() -> new ChaosNotFoundException(ErrorMessages.DEPLOYMENT_NOT_FOUND + id));
+
+        if (record.getStatus() == ru.romanov.chaos.db.enums.DeploymentStatus.DELETED) {
+            return Collections.emptyList();
+        }
+
+        try {
+            return coreV1Api.listNamespacedPod(record.getNamespaceName())
+                    .execute()
+                    .getItems()
+                    .stream()
+                    .map(DeploymentServiceImpl::toPodInfo)
+                    .toList();
+        } catch (ApiException e) {
+            throw new ChaosDeploymentException(
+                    "Failed to list pods in namespace " + record.getNamespaceName(), e);
+        }
+    }
+
+    private static PodInfo toPodInfo(V1Pod pod) {
+        PodInfo info = new PodInfo();
+        if (pod.getMetadata() != null) {
+            info.setName(pod.getMetadata().getName());
+            if (pod.getMetadata().getLabels() != null) {
+                info.setAppLabel(pod.getMetadata().getLabels().get("app"));
+            }
+        }
+        if (pod.getStatus() != null) {
+            info.setPhase(pod.getStatus().getPhase());
+            List<V1ContainerStatus> statuses = pod.getStatus().getContainerStatuses();
+            if (statuses != null && !statuses.isEmpty()) {
+                info.setReady(statuses.stream().allMatch(s -> Boolean.TRUE.equals(s.getReady())));
+                info.setRestartCount(statuses.stream()
+                        .mapToInt(s -> s.getRestartCount() == null ? 0 : s.getRestartCount())
+                        .sum());
+            } else {
+                info.setReady(false);
+                info.setRestartCount(0);
+            }
+        }
+        return info;
     }
 }

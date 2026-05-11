@@ -26,7 +26,10 @@ import java.util.UUID;
  *
  * Использует образ polinux/stress (утилита `stress` из Linux).
  * Job создаётся с backoffLimit=0 (без ретраев) и activeDeadlineSeconds
- * для автоматического завершения.
+ * для автоматического завершения. После создания Job эксперимент СПИТ
+ * durationSeconds — это окно наблюдения для метрик (без него finishedAt
+ * был бы равен моменту отправки команды и окно для MetricsCollector
+ * выродилось бы в 0 секунд).
  *
  * Примеры нагрузки:
  * - CPU: stress --cpu 2 --timeout 60s  (2 ядра на 60 секунд)
@@ -93,15 +96,29 @@ public class ResourceStressExperiment implements ChaosExperiment {
 
             batchV1Api.createNamespacedJob(namespace, stressJob).execute();
 
-            log.info("Stress job [{}] created, will run for {} seconds",
+            log.info("Stress job [{}] created, observing for {} seconds",
                     jobName, params.getDurationSeconds());
+
+            // Окно наблюдения: stress-Job отрабатывает durationSeconds (плюс activeDeadlineSeconds
+            // на запас). Ждём столько же, чтобы finishedAt совпал с концом нагрузки и метрики
+            // считались на правильном окне.
+            Thread.sleep(params.getDurationSeconds() * 1000L);
 
             return ExperimentResult.builder()
                     .success(true)
-                    .message("Stress job created: " + jobName
+                    .message("Stress job: " + jobName
                             + ", duration: " + params.getDurationSeconds() + "s"
                             + ", cpu: " + params.getCpuLoad()
                             + ", memory: " + params.getMemoryLoad())
+                    .startedAt(startedAt)
+                    .finishedAt(LocalDateTime.now())
+                    .build();
+
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return ExperimentResult.builder()
+                    .success(false)
+                    .message("Experiment interrupted during observation window")
                     .startedAt(startedAt)
                     .finishedAt(LocalDateTime.now())
                     .build();

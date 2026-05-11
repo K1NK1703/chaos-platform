@@ -23,6 +23,8 @@ import java.util.concurrent.ThreadLocalRandom;
  * 2. Если указан targetPod — удаляем его, иначе выбираем случайный
  * 3. Удаляем под через K8s API (gracePeriodSeconds = 0 — немедленно)
  * 4. Kubernetes сам поднимет новый под через ReplicaSet
+ * 5. Ждём durationSeconds — окно наблюдения для замера MTTR (под падает,
+ *    новый поднимается, проходит readiness; вне этого окна метрики не имеют смысла)
  *
  * Это базовый тест отказоустойчивости: если приложение правильно
  * сконфигурировано (replicas > 1, readiness probe), то пользователи
@@ -75,11 +77,24 @@ public class PodKillExperiment implements ChaosExperiment {
                     .gracePeriodSeconds(0)
                     .execute();
 
-            log.info("Pod [{}] killed successfully", podName);
+            log.info("Pod [{}] killed successfully, observing for {}s", podName, params.getDurationSeconds());
+
+            // Окно наблюдения: ждём, пока ReplicaSet поднимет новый под и тот пройдёт readiness.
+            // В этом окне MetricsCollector замеряет dip uptime и MTTR.
+            Thread.sleep(params.getDurationSeconds() * 1000L);
 
             return ExperimentResult.builder()
                     .success(true)
-                    .message("Pod killed: " + podName)
+                    .message("Pod killed: " + podName + ", observed for " + params.getDurationSeconds() + "s")
+                    .startedAt(startedAt)
+                    .finishedAt(LocalDateTime.now())
+                    .build();
+
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return ExperimentResult.builder()
+                    .success(false)
+                    .message("Experiment interrupted during observation window")
                     .startedAt(startedAt)
                     .finishedAt(LocalDateTime.now())
                     .build();
