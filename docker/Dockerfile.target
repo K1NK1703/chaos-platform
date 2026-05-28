@@ -11,6 +11,7 @@ COPY chaos-api-spec/src/main/resources/openapi ./chaos-api-spec/src/main/resourc
 COPY chaos-api/build.gradle ./chaos-api/
 COPY chaos-core/build.gradle ./chaos-core/
 COPY chaos-db/build.gradle ./chaos-db/
+COPY chaos-metrics/build.gradle ./chaos-metrics/
 COPY chaos-target-app/build.gradle ./chaos-target-app/
 
 RUN dos2unix ./gradlew && chmod +x ./gradlew

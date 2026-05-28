@@ -1,6 +1,6 @@
 services:
   chaos-target-app:
-    image: registry.local:5000/chaos-target-app:1.0
+    image: registry.local:5001/chaos-target-app:1.0
     ports:
       - "8081:8081"
     environment:
