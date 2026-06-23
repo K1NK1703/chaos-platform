@@ -40,3 +40,7 @@ bin/
 
 ### Mac OS ###
 .DS_Store
+
+### Local experiment fixtures ###
+docker/test/target-r1.yml
+docker/test/target-r2.yml

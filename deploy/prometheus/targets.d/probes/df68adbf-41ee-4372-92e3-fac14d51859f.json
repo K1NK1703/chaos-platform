@@ -1,1 +1,0 @@
-[{"targets": ["http://host.docker.internal:18081/actuator/health"], "labels": {"deployment_id": "df68adbf-41ee-4372-92e3-fac14d51859f"}}]

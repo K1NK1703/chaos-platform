@@ -5,7 +5,24 @@ import io.kubernetes.client.custom.Quantity;
 import io.kubernetes.client.openapi.ApiException;
 import io.kubernetes.client.openapi.apis.AppsV1Api;
 import io.kubernetes.client.openapi.apis.CoreV1Api;
-import io.kubernetes.client.openapi.models.*;
+import io.kubernetes.client.openapi.models.V1Container;
+import io.kubernetes.client.openapi.models.V1ContainerPort;
+import io.kubernetes.client.openapi.models.V1Deployment;
+import io.kubernetes.client.openapi.models.V1DeploymentSpec;
+import io.kubernetes.client.openapi.models.V1EnvVar;
+import io.kubernetes.client.openapi.models.V1HTTPGetAction;
+import io.kubernetes.client.openapi.models.V1LabelSelector;
+import io.kubernetes.client.openapi.models.V1LocalObjectReference;
+import io.kubernetes.client.openapi.models.V1Namespace;
+import io.kubernetes.client.openapi.models.V1ObjectMeta;
+import io.kubernetes.client.openapi.models.V1PodSpec;
+import io.kubernetes.client.openapi.models.V1PodTemplateSpec;
+import io.kubernetes.client.openapi.models.V1Probe;
+import io.kubernetes.client.openapi.models.V1ResourceRequirements;
+import io.kubernetes.client.openapi.models.V1Secret;
+import io.kubernetes.client.openapi.models.V1Service;
+import io.kubernetes.client.openapi.models.V1ServicePort;
+import io.kubernetes.client.openapi.models.V1ServiceSpec;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -15,6 +32,7 @@ import ru.romanov.chaos.api.model.Deploy;
 import ru.romanov.chaos.api.model.Resources;
 
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -30,12 +48,15 @@ public class KubernetesDeployer {
     private final AppsV1Api appsV1;
     private final RegistryProperties registry;
 
-    public String deploy(ComposeModel model) throws ApiException {
+    public String deploy(ComposeModel model,
+                         UUID deploymentId,
+                         String namespace,
+                         String healthCheckPath,
+                         Integer healthCheckPort,
+                         String metricsPath) throws ApiException {
 
-        String namespace = "chaos-" + UUID.randomUUID().toString().substring(0, 8);
-
-        log.info("DEPLOY STARTED");
-        log.info("Creating namespace: {}", namespace);
+        log.info("DEPLOY STARTED for deployment {}", deploymentId);
+        log.info("Using namespace: {}", namespace);
 
         log.info("Services in compose: {}", model.getServices().size());
         if (model.getServices().isEmpty()) {
@@ -50,6 +71,8 @@ public class KubernetesDeployer {
         log.info("Namespace created: {}", namespace);
 
         createRegistrySecret(namespace);
+
+        String firstServiceName = model.getServices().keySet().iterator().next();
 
         for (var entry : model.getServices().entrySet()) {
             String name = entry.getKey();
@@ -74,11 +97,48 @@ public class KubernetesDeployer {
 
             V1ResourceRequirements resources = buildResources(service.getDeploy());
 
+            int port = Optional.ofNullable(service.getPorts())
+                    .orElse(List.of())
+                    .stream()
+                    .findFirst()
+                    .map(p -> p.split(":")[0])
+                    .map(Integer::parseInt)
+                    .orElse(80); // default
+
+            boolean isProbeTarget = (healthCheckPort != null && healthCheckPort == port)
+                    || (healthCheckPort == null && firstServiceName.equals(name));
+
             V1Container container = new V1Container()
                     .name(service.getContainerName() != null ? service.getContainerName() : name)
                     .image(service.getImage())
                     .env(envVars)
                     .resources(resources);
+
+            if (isProbeTarget) {
+                int probePort = healthCheckPort != null ? healthCheckPort : port;
+                String probePath = (healthCheckPath == null || healthCheckPath.isBlank())
+                        ? "/" : healthCheckPath;
+
+                V1Probe readiness = new V1Probe()
+                        .httpGet(new V1HTTPGetAction()
+                                .path(probePath)
+                                .port(new IntOrString(probePort)))
+                        .initialDelaySeconds(3)
+                        .periodSeconds(2)
+                        .failureThreshold(2);
+                V1Probe liveness = new V1Probe()
+                        .httpGet(new V1HTTPGetAction()
+                                .path(probePath)
+                                .port(new IntOrString(probePort)))
+                        .initialDelaySeconds(15)
+                        .periodSeconds(10)
+                        .failureThreshold(3);
+
+                container
+                        .ports(List.of(new V1ContainerPort().containerPort(probePort)))
+                        .readinessProbe(readiness)
+                        .livenessProbe(liveness);
+            }
 
             V1PodSpec podSpec = new V1PodSpec()
                     .containers(List.of(container))
@@ -109,15 +169,8 @@ public class KubernetesDeployer {
                 throw e;
             }
 
-            int port = Optional.ofNullable(service.getPorts())
-                    .orElse(List.of())
-                    .stream()
-                    .findFirst()
-                    .map(p -> p.split(":")[0])
-                    .map(Integer::parseInt)
-                    .orElse(80); // default
-
-            createService(namespace, name, port);
+            createService(namespace, name, port, deploymentId,
+                    isProbeTarget, healthCheckPath, healthCheckPort, metricsPath);
         }
 
         log.info("=== DEPLOY FINISHED ===");
@@ -130,9 +183,18 @@ public class KubernetesDeployer {
         log.info("Namespace deleted: {}", namespace);
     }
 
-    private void createService(String namespace, String name, int port) throws ApiException {
+    private void createService(String namespace, String name, int port,
+                               UUID deploymentId, boolean isProbeTarget,
+                               String healthCheckPath, Integer healthCheckPort,
+                               String metricsPath) throws ApiException {
+
+        Map<String, String> annotations = buildServiceAnnotations(
+                deploymentId, isProbeTarget, port, healthCheckPath, healthCheckPort, metricsPath);
+
         V1Service service = new V1Service()
-                .metadata(new V1ObjectMeta().name(name))
+                .metadata(new V1ObjectMeta()
+                        .name(name)
+                        .annotations(annotations))
                 .spec(new V1ServiceSpec()
                         .selector(Map.of("app", name))
                         .ports(List.of(
@@ -143,10 +205,32 @@ public class KubernetesDeployer {
                         ))
                 );
 
-        log.info("Creating service {} in namespace {}", name, namespace);
+        log.info("Creating service {} in namespace {} (probeTarget={})", name, namespace, isProbeTarget);
 
         coreV1.createNamespacedService(namespace, service).execute();
         log.info("Service {} created", name);
+    }
+
+    Map<String, String> buildServiceAnnotations(UUID deploymentId, boolean isProbeTarget,
+                                                int port, String healthCheckPath,
+                                                Integer healthCheckPort, String metricsPath) {
+        Map<String, String> annotations = new HashMap<>();
+        annotations.put("prometheus.io/deployment-id", deploymentId.toString());
+
+        if (isProbeTarget) {
+            int probePort = healthCheckPort != null ? healthCheckPort : port;
+            String probePath = (healthCheckPath == null || healthCheckPath.isBlank())
+                    ? "/" : healthCheckPath;
+            annotations.put("prometheus.io/probe", "true");
+            annotations.put("prometheus.io/probe-path", probePath);
+            annotations.put("prometheus.io/probe-port", String.valueOf(probePort));
+
+            if (metricsPath != null && !metricsPath.isBlank()) {
+                annotations.put("prometheus.io/scrape", "true");
+                annotations.put("prometheus.io/metrics-path", metricsPath);
+            }
+        }
+        return annotations;
     }
 
     private V1ResourceRequirements buildResources(Deploy deploy) {

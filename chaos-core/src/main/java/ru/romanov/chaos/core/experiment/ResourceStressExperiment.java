@@ -1,51 +1,35 @@
 package ru.romanov.chaos.core.experiment;
 
+import io.kubernetes.client.custom.V1Patch;
+import io.kubernetes.client.openapi.ApiClient;
 import io.kubernetes.client.openapi.ApiException;
-import io.kubernetes.client.openapi.apis.BatchV1Api;
-import io.kubernetes.client.openapi.models.V1Container;
-import io.kubernetes.client.openapi.models.V1Job;
-import io.kubernetes.client.openapi.models.V1JobSpec;
-import io.kubernetes.client.openapi.models.V1ObjectMeta;
-import io.kubernetes.client.openapi.models.V1PodSpec;
-import io.kubernetes.client.openapi.models.V1PodTemplateSpec;
+import io.kubernetes.client.openapi.apis.CoreV1Api;
+import io.kubernetes.client.openapi.models.V1Pod;
+import io.kubernetes.client.openapi.models.V1PodList;
+import io.kubernetes.client.util.PatchUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
-import ru.romanov.chaos.db.enums.ExperimentType;
 import ru.romanov.chaos.core.model.ExperimentParams;
 import ru.romanov.chaos.core.model.ExperimentResult;
+import ru.romanov.chaos.db.enums.ExperimentType;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
-/**
- * Создаёт stress-Job в namespace для нагрузки CPU и/или памяти.
- *
- * Использует образ polinux/stress (утилита `stress` из Linux).
- * Job создаётся с backoffLimit=0 (без ретраев) и activeDeadlineSeconds
- * для автоматического завершения. После создания Job эксперимент СПИТ
- * durationSeconds — это окно наблюдения для метрик (без него finishedAt
- * был бы равен моменту отправки команды и окно для MetricsCollector
- * выродилось бы в 0 секунд).
- *
- * Примеры нагрузки:
- * - CPU: stress --cpu 2 --timeout 60s  (2 ядра на 60 секунд)
- * - Memory: stress --vm 1 --vm-bytes 256M --timeout 60s  (256 МБ на 60 секунд)
- *
- * Это имитирует "noisy neighbor" — ситуацию, когда соседний
- * контейнер забирает все ресурсы ноды.
- */
 @Component
 @RequiredArgsConstructor
 @Slf4j
 public class ResourceStressExperiment implements ChaosExperiment {
 
-    private final BatchV1Api batchV1Api;
+    private final CoreV1Api coreV1Api;
+    private final ApiClient apiClient;
 
     private static final String STRESS_IMAGE = "polinux/stress";
+    private static final String SERVICE_APP_LABEL_EXCLUDE = "chaos-stress";
 
     @Override
     public ExperimentType getType() {
@@ -56,60 +40,37 @@ public class ResourceStressExperiment implements ChaosExperiment {
     public ExperimentResult execute(ExperimentParams params) {
         LocalDateTime startedAt = LocalDateTime.now();
         String namespace = params.getNamespace();
-        String jobName = "stress-" + UUID.randomUUID().toString().substring(0, 8);
+        String containerName = "stress-" + UUID.randomUUID().toString().substring(0, 8);
 
         try {
-            List<String> command = buildStressCommand(params);
+            String podName = resolveTargetPod(namespace, params.getTargetPod());
+            String command = buildStressCommandJson(params);
 
-            log.info("Creating stress job [{}] in namespace [{}] with command: {}",
-                    jobName, namespace, command);
+            String patch = """
+                    {"spec":{"ephemeralContainers":[{"name":"%s","image":"%s","command":%s}]}}
+                    """.formatted(containerName, STRESS_IMAGE, command);
 
-            V1Job stressJob = new V1Job()
-                    .metadata(new V1ObjectMeta()
-                            .name(jobName)
-                            .namespace(namespace)
-                            .labels(Map.of(
-                                    "app", "chaos-stress",
-                                    "chaos-experiment", "resource-stress"
-                            )))
-                    .spec(new V1JobSpec()
-                            // Не ретраить при падении
-                            .backoffLimit(0)
-                            // Автоматическое завершение через N секунд
-                            .activeDeadlineSeconds((long) params.getDurationSeconds() + 10)
-                            // Удалить поды Job через 60 секунд после завершения
-                            .ttlSecondsAfterFinished(60)
-                            .template(new V1PodTemplateSpec()
-                                    .metadata(new V1ObjectMeta()
-                                            .labels(Map.of(
-                                                    "app", "chaos-stress",
-                                                    "chaos-experiment", "resource-stress"
-                                            )))
-                                    .spec(new V1PodSpec()
-                                            .restartPolicy("Never")
-                                            .containers(List.of(
-                                                    new V1Container()
-                                                            .name("stress")
-                                                            .image(STRESS_IMAGE)
-                                                            .command(command)
-                                            )))));
+            log.info("Injecting ephemeral stress container [{}] into pod [{}] in ns [{}]: {}",
+                    containerName, podName, namespace, patch);
 
-            batchV1Api.createNamespacedJob(namespace, stressJob).execute();
+            PatchUtils.patch(
+                    V1Pod.class,
+                    () -> coreV1Api.patchNamespacedPodEphemeralcontainers(
+                            podName, namespace, new V1Patch(patch)).buildCall(null),
+                    V1Patch.PATCH_FORMAT_STRATEGIC_MERGE_PATCH,
+                    apiClient);
 
-            log.info("Stress job [{}] created, observing for {} seconds",
-                    jobName, params.getDurationSeconds());
+            log.info("Stress container [{}] injected, observing for {}s",
+                    containerName, params.getDurationSeconds());
 
-            // Окно наблюдения: stress-Job отрабатывает durationSeconds (плюс activeDeadlineSeconds
-            // на запас). Ждём столько же, чтобы finishedAt совпал с концом нагрузки и метрики
-            // считались на правильном окне.
             Thread.sleep(params.getDurationSeconds() * 1000L);
 
             return ExperimentResult.builder()
                     .success(true)
-                    .message("Stress job: " + jobName
-                            + ", duration: " + params.getDurationSeconds() + "s"
-                            + ", cpu: " + params.getCpuLoad()
-                            + ", memory: " + params.getMemoryLoad())
+                    .message("Stress injected into pod " + podName
+                            + " (container " + containerName + "), duration "
+                            + params.getDurationSeconds() + "s, cpu " + params.getCpuLoad()
+                            + ", memory " + params.getMemoryLoad())
                     .startedAt(startedAt)
                     .finishedAt(LocalDateTime.now())
                     .build();
@@ -124,9 +85,8 @@ public class ResourceStressExperiment implements ChaosExperiment {
                     .build();
 
         } catch (ApiException e) {
-            log.error("Failed to create stress job in namespace [{}]: {} (code={})",
+            log.error("Failed to inject stress in namespace [{}]: {} (code={})",
                     namespace, e.getResponseBody(), e.getCode(), e);
-
             return ExperimentResult.builder()
                     .success(false)
                     .message("K8s API error: " + e.getResponseBody())
@@ -136,28 +96,44 @@ public class ResourceStressExperiment implements ChaosExperiment {
         }
     }
 
-    /**
-     * Собирает команду для утилиты stress.
-     */
-    private List<String> buildStressCommand(ExperimentParams params) {
-        List<String> command = new ArrayList<>();
-        command.add("stress");
+    private String resolveTargetPod(String namespace, String targetPod) throws ApiException {
+        V1PodList podList = coreV1Api.listNamespacedPod(namespace).execute();
 
+        if (targetPod != null && !targetPod.isBlank()) {
+            return podList.getItems().stream()
+                    .filter(p -> p.getMetadata() != null && targetPod.equals(p.getMetadata().getName()))
+                    .map(p -> p.getMetadata().getName())
+                    .findFirst()
+                    .orElseThrow(() -> new IllegalArgumentException("Pod not found: " + targetPod));
+        }
+
+        return podList.getItems().stream()
+                .filter(p -> p.getStatus() != null && "Running".equals(p.getStatus().getPhase()))
+                .filter(p -> p.getMetadata() != null
+                        && p.getMetadata().getLabels() != null
+                        && !SERVICE_APP_LABEL_EXCLUDE.equals(p.getMetadata().getLabels().get("app")))
+                .map(p -> p.getMetadata().getName())
+                .findFirst()
+                .orElseThrow(() -> new IllegalStateException("No running application pods in namespace: " + namespace));
+    }
+
+    String buildStressCommandJson(ExperimentParams params) {
+        List<String> cmd = new ArrayList<>();
+        cmd.add("stress");
         if (params.getCpuLoad() != null && !params.getCpuLoad().isBlank()) {
-            command.add("--cpu");
-            command.add(params.getCpuLoad());
+            cmd.add("--cpu");
+            cmd.add(params.getCpuLoad());
         }
-
         if (params.getMemoryLoad() != null && !params.getMemoryLoad().isBlank()) {
-            command.add("--vm");
-            command.add("1");
-            command.add("--vm-bytes");
-            command.add(params.getMemoryLoad());
+            cmd.add("--vm");
+            cmd.add("1");
+            cmd.add("--vm-bytes");
+            cmd.add(params.getMemoryLoad());
         }
-
-        command.add("--timeout");
-        command.add(params.getDurationSeconds() + "s");
-
-        return command;
+        cmd.add("--timeout");
+        cmd.add(params.getDurationSeconds() + "s");
+        return cmd.stream()
+                .map(s -> "\"" + s + "\"")
+                .collect(Collectors.joining(",", "[", "]"));
     }
 }

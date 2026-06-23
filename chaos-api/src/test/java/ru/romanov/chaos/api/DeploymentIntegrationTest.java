@@ -73,7 +73,7 @@ class DeploymentIntegrationTest {
     @Test
     @DisplayName("POST /deployments — successful deploy returns 202")
     void deployCompose_success() throws Exception {
-        when(kubernetesDeployer.deploy(any())).thenReturn("chaos-test1234");
+        when(kubernetesDeployer.deploy(any(), any(), any(), any(), any(), any())).thenReturn(null);
 
         MockMultipartFile file = new MockMultipartFile(
                 "file", "docker-compose.yml",
@@ -83,7 +83,7 @@ class DeploymentIntegrationTest {
         mockMvc.perform(multipart(BASE_URL).file(file))
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.deploymentId", notNullValue()))
-                .andExpect(jsonPath("$.namespaceName", is("chaos-test1234")))
+                .andExpect(jsonPath("$.namespaceName", notNullValue()))
                 .andExpect(jsonPath("$.status", is("RUNNING")));
     }
 

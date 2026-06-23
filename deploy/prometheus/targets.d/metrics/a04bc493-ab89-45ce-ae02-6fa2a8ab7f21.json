@@ -1,1 +1,0 @@
-[{"targets": ["host.docker.internal:18082"], "labels": {"deployment_id": "a04bc493-ab89-45ce-ae02-6fa2a8ab7f21", "__metrics_path__": "/actuator/prometheus"}}]

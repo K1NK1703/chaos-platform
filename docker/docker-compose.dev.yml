@@ -87,28 +87,6 @@ services:
     networks:
       - chaos-dev
 
-  prometheus:
-    image: prom/prometheus:v2.54.1
-    ports:
-      - ${PROMETHEUS_PORT_MAPPING}
-    volumes:
-      - ../deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ../deploy/prometheus/targets.d:/etc/prometheus/targets.d:ro
-      - prometheus-data:/prometheus
-    networks:
-      - chaos-dev
-
-  blackbox-exporter:
-    image: prom/blackbox-exporter:v0.25.0
-    ports:
-      - ${BLACKBOX_PORT_MAPPING}
-    volumes:
-      - ../deploy/prometheus/blackbox.yml:/config/blackbox.yml:ro
-    command:
-      - --config.file=/config/blackbox.yml
-    networks:
-      - chaos-dev
-
   grafana:
     image: grafana/grafana:11.2.0
     ports:
@@ -120,15 +98,11 @@ services:
       - ../deploy/grafana/provisioning:/etc/grafana/provisioning:ro
       - ../deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
-    depends_on:
-      - prometheus
     networks:
       - chaos-dev
 
 volumes:
   registry-data:
     name: chaos-registry-data
-  prometheus-data:
-    name: chaos-prometheus-data
   grafana-data:
     name: chaos-grafana-data

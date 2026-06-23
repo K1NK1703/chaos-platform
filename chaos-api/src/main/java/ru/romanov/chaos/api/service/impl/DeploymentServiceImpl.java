@@ -36,12 +36,12 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class DeploymentServiceImpl implements DeploymentService {
 
+    private final CoreV1Api coreV1Api;
     private final DockerComposeParser parser;
     private final KubernetesDeployer deployer;
+    private final DeploymentMapper deploymentMapper;
     private final ComposeFileValidator fileValidator;
     private final DeploymentRepository deploymentRepository;
-    private final DeploymentMapper deploymentMapper;
-    private final CoreV1Api coreV1Api;
 
     @Transactional
     @Override
@@ -53,7 +53,8 @@ public class DeploymentServiceImpl implements DeploymentService {
         try {
             String yaml = new String(file.getBytes());
             ComposeModel model = parser.parse(yaml);
-            String namespaceName = deployer.deploy(model);
+
+            String namespaceName = "chaos-" + UUID.randomUUID().toString().substring(0, 8);
 
             LocalDateTime now = ClockUtil.now();
             DeploymentRecord record = new DeploymentRecord();
@@ -66,6 +67,9 @@ public class DeploymentServiceImpl implements DeploymentService {
             record.setCreatedAt(now);
             record.setUpdatedAt(now);
             record = deploymentRepository.save(record);
+
+            deployer.deploy(model, record.getId(), namespaceName,
+                    record.getHealthCheckPath(), healthCheckPort, metricsPath);
 
             DeploymentResponse response = new DeploymentResponse();
             response.setDeploymentId(record.getId());
@@ -150,9 +154,9 @@ public class DeploymentServiceImpl implements DeploymentService {
             info.setPhase(pod.getStatus().getPhase());
             List<V1ContainerStatus> statuses = pod.getStatus().getContainerStatuses();
             if (statuses != null && !statuses.isEmpty()) {
-                info.setReady(statuses.stream().allMatch(s -> Boolean.TRUE.equals(s.getReady())));
+                info.setReady(statuses.stream().allMatch(V1ContainerStatus::getReady));
                 info.setRestartCount(statuses.stream()
-                        .mapToInt(s -> s.getRestartCount() == null ? 0 : s.getRestartCount())
+                        .mapToInt(V1ContainerStatus::getRestartCount)
                         .sum());
             } else {
                 info.setReady(false);
